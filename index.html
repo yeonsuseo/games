@@ -15,18 +15,55 @@ a.game:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .name{font-weight:900;font-size:18px}.desc{color:var(--muted);font-size:13px;margin-top:4px;font-weight:700}
 .go{margin-left:auto;color:var(--gold);font-weight:900;flex:none}
 .soon{opacity:.6}
+.cat .go{font-size:14px}
+a.back{color:var(--gold);font-weight:900;text-decoration:none;font-size:15px;align-self:flex-start;padding:4px 0}
+a.back:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 footer{color:var(--muted);font-size:12px;text-align:center;margin-top:10px}
 </style></head><body><main>
-<h1>낭만 게임 모음</h1>
-<p class="sub">릴스에 나온 게임, 여기서 바로 해보세요 · 여럿이 같이 하는 게임은 링크를 친구한테 보내서 같이 들어오세요</p>
-<a class="game" href="ring/"><span class="ico">🐯</span><span><div class="name">12띠 링 탈출</div><div class="desc">돌아가는 고리 5겹! 내 띠는 몇 등으로 탈출할까?</div></span><span class="go">플레이</span></a>
-<a class="game" href="penguin/"><span class="ico">🐧</span><span><div class="name">MBTI 펭귄 서바이벌</div><div class="desc">갈라지는 얼음판 밀어내기! 내 MBTI는 몇 위?</div></span><span class="go">플레이</span></a>
-<a class="game" href="cake/"><span class="ico">🎂</span><span><div class="name">크리스마스 케이크 쌓기</div><div class="desc">타이밍 맞춰 탭! 몇 층까지 쌓을까?</div></span><span class="go">플레이</span></a>
-<a class="game" href="office/"><span class="ico">🍔</span><span><div class="name">몸무게 전쟁 · 사무실</div><div class="desc">먹으면 커지고 맞으면 KG이 빠지는 난투 · 여럿이 같이</div></span><span class="go">플레이</span></a>
-<a class="game" href="forest/"><span class="ico">🍁</span><span><div class="name">몸무게 전쟁 · 단풍숲</div><div class="desc">가을 숲 소총·저격총 대결 · 여럿이 같이</div></span><span class="go">플레이</span></a>
-<a class="game" href="baseball/"><span class="ico">⚾</span><span><div class="name">야구장</div><div class="desc">투수 vs 타자, 진짜 휘는 변화구 · 여럿이 같이</div></span><span class="go">플레이</span></a>
-<a class="game" href="marble/"><span class="ico">🏁</span><span><div class="name">국가대표 마블 레이스</div><div class="desc">국기 구슬 12개, 누가 1등할까?</div></span><span class="go">플레이</span></a>
-<a class="game" href="https://saju-sge2.onrender.com/"><span class="ico">🔮</span><span><div class="name">사주 궁합</div><div class="desc">내 사주 Map 만들고 친구와 궁합 대결</div></span><span class="go">플레이</span></a>
-<div class="game soon"><span class="ico">☁️</span><span><div class="name">모니터 파트너</div><div class="desc">PC 바탕화면에 사는 솜뭉치 펫 · PC 전용, 공개 준비 중</div></span></div>
+<h1 id="title">낭만 게임 모음</h1>
+<p class="sub" id="sub"></p>
+<div id="list" style="display:contents"></div>
 <footer>@dev.rupang</footer>
-</main></body></html>
+</main>
+<script>
+// 종류(cat)별로 묶어서 보여 줌. 새 게임은 GAMES 맨 위에 추가하고 cat을 CATS 중 하나로 (없으면 CATS에 새 종류 추가)
+const CATS = [
+  {id:'simple',   ico:'🎯', name:'간단 게임',      desc:'탭 한 번으로 바로! 혼자 기록 깨기'},
+  {id:'race',     ico:'🏁', name:'누가 이길까?',    desc:'내 나라·띠·MBTI 골라서 응원하기'},
+  {id:'together', ico:'👥', name:'같이 하는 게임',  desc:'링크 보내서 친구랑 같이'},
+  {id:'fortune',  ico:'🔮', name:'사주·운세',       desc:'내 사주 보고 친구와 궁합 대결'},
+  {id:'pc',       ico:'💻', name:'PC 프로그램',     desc:'컴퓨터에서 쓰는 것들'},
+];
+const GAMES = [
+  {cat:'race',     href:'ring/',     ico:'🐯', name:'12띠 링 탈출',          desc:'돌아가는 고리 5겹! 내 띠는 몇 등으로 탈출할까?'},
+  {cat:'race',     href:'penguin/',  ico:'🐧', name:'MBTI 펭귄 서바이벌',     desc:'갈라지는 얼음판 밀어내기! 내 MBTI는 몇 위?'},
+  {cat:'simple',   href:'cake/',     ico:'🎂', name:'크리스마스 케이크 쌓기',  desc:'타이밍 맞춰 탭! 몇 층까지 쌓을까?'},
+  {cat:'together', href:'office/',   ico:'🍔', name:'몸무게 전쟁 · 사무실',   desc:'먹으면 커지고 맞으면 KG이 빠지는 난투'},
+  {cat:'together', href:'forest/',   ico:'🍁', name:'몸무게 전쟁 · 단풍숲',   desc:'가을 숲 소총·저격총 대결'},
+  {cat:'together', href:'baseball/', ico:'⚾', name:'야구장',                desc:'투수 vs 타자, 진짜 휘는 변화구'},
+  {cat:'race',     href:'marble/',   ico:'🏁', name:'국가대표 마블 레이스',    desc:'국기 구슬 12개, 누가 1등할까?'},
+  {cat:'fortune',  href:'https://saju-sge2.onrender.com/', ico:'🔮', name:'사주 궁합', desc:'내 사주 Map 만들고 친구와 궁합 대결'},
+  {cat:'pc',       soon:true,        ico:'☁️', name:'모니터 파트너',          desc:'PC 바탕화면에 사는 솜뭉치 펫 · 공개 준비 중'},
+];
+const esc = t => t.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const card = (tag, attrs, ico, name, desc, go) =>
+  `<${tag} ${attrs}><span class="ico">${ico}</span><span><div class="name">${esc(name)}</div><div class="desc">${esc(desc)}</div></span>${go ? `<span class="go">${go}</span>` : ''}</${tag}>`;
+function show() {
+  const c = CATS.find(c => '#' + c.id === location.hash);
+  const $ = id => document.getElementById(id);
+  if (!c) {
+    $('title').textContent = '낭만 게임 모음';
+    $('sub').textContent = '릴스에 나온 게임, 종류를 골라서 바로 해보세요';
+    $('list').innerHTML = CATS.map(c => [c, GAMES.filter(g => g.cat === c.id).length])
+      .filter(([, n]) => n).map(([c, n]) => card('a', `class="game cat" href="#${c.id}"`, c.ico, c.name, c.desc, n + '개 →')).join('');
+  } else {
+    $('title').textContent = c.ico + ' ' + c.name;
+    $('sub').textContent = c.desc;
+    $('list').innerHTML = '<a class="back" href="#">← 전체 종류</a>' + GAMES.filter(g => g.cat === c.id)
+      .map(g => g.soon ? card('div', 'class="game soon"', g.ico, g.name, g.desc) : card('a', `class="game" href="${g.href}"`, g.ico, g.name, g.desc, '플레이')).join('');
+  }
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', show); show();
+</script>
+</body></html>
