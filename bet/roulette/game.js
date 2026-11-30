@@ -29,7 +29,7 @@ BET.start({
       g.fillStyle = '#ffd166'; g.beginPath(); g.moveTo(cx - 16, cy - R - 22); g.lineTo(cx + 16, cy - R - 22); g.lineTo(cx, cy - R + 8); g.closePath(); g.fill();
       g.strokeStyle = '#111a2e'; g.lineWidth = 2; g.stroke();
       g.fillStyle = '#9aa6c4'; g.font = k.font(14, 700);
-      g.fillText(fin ? `💸 ${c.names[target]}님 당첨!` : t0 === null ? '시작을 누르면 돌아가요' : `${c.names[under(rot)]}…?`, cx, 452);
+      g.fillText(fin ? `💸 ${k.nim(c.names[target])} 당첨!` : t0 === null ? '시작을 누르면 돌아가요' : `${c.names[under(rot)]}…?`, cx, 452);
     }
     function frame(now) {
       if (t0 === null) t0 = now + 500; // 잠깐 멈췄다가 출발

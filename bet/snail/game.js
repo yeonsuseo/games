@@ -40,7 +40,7 @@ BET.start({
         if (i === loser) { g.strokeStyle = '#ff6b6b'; g.lineWidth = 3; g.strokeRect(2, top + i * lane + 2, W - 4, lane - 4); }
       });
       g.font = k.font(15); g.fillStyle = '#9aa6c4';
-      const msg = !started ? '시작을 누르면 출발해요' : count > 0 ? '' : loser >= 0 ? `💸 ${c.names[loser]}님 당첨!` : c.rule === 'last' ? '꼴찌가 쏜다… 끝까지 봐요!' : '1등이 쏜다! 천천히 가요…';
+      const msg = !started ? '시작을 누르면 출발해요' : count > 0 ? '' : loser >= 0 ? `💸 ${k.nim(c.names[loser])} 당첨!` : c.rule === 'last' ? '꼴찌가 쏜다… 끝까지 봐요!' : '1등이 쏜다! 천천히 가요…';
       g.fillText(msg, W / 2, H - 18);
       if (started && count > 0) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.font = k.font(72); g.fillText(String(Math.ceil(count / .6)), W / 2, H / 2); }
     }

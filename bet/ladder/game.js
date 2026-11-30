@@ -62,7 +62,7 @@ BET.start({
         g.fillText(who === undefined ? '?' : hit ? '💸' : '통과', X(col), y + 17);
       }
       g.fillStyle = '#9aa6c4'; g.font = k.font(13, 700);
-      g.fillText(hidden ? '시작을 누르면 사다리가 나타나요' : fin ? `💸 ${c.names[loser]}님 당첨!` : `${c.names[cur]}님 내려가는 중…`, W / 2, 584);
+      g.fillText(hidden ? '시작을 누르면 사다리가 나타나요' : fin ? `💸 ${k.nim(c.names[loser])} 당첨!` : `${k.nim(c.names[cur])} 내려가는 중…`, W / 2, 584);
     }
     function frame(now) {
       const dt = Math.min(.05, (now - last) / 1000); last = now;

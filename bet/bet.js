@@ -20,6 +20,7 @@ const BET = (() => {
   const link = c => location.origin + location.pathname + '#' + new URLSearchParams({ n: c.names.join(','), b: c.bet, r: c.rule, s: c.seed });
   // seed 하나로 정해지는 난수 (같은 seed → 같은 판)
   function rng(seed) { let s = seed >>> 0; return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const nim = n => /님$/.test(n) ? n : n + '님';
   const newSeed = () => (Math.random() * 4294967295 >>> 0) || 1;
 
   let actx = null;
@@ -119,17 +120,17 @@ const BET = (() => {
       const startBtn = el('button', { className: 'btn', type: 'button', textContent: '▶ 시작!' });
       app.replaceChildren(top(), el('div', { className: 'head' }, el('span', { className: 'tag', textContent: c.bet }), el('span', { className: 'tag', textContent: ruleText(c) })), cv, startBtn);
       // 게임은 준비 화면만 그려 두고, 시작 버튼을 눌러야 움직임 (사다리는 그때까지 가로줄을 가림)
-      const go = game.play(c, g, i => setTimeout(() => result(c, i), 600), { rng: rng(c.seed), color: i => COLORS[i % COLORS.length], beep, font });
+      const go = game.play(c, g, i => setTimeout(() => result(c, i), 600), { rng: rng(c.seed), color: i => COLORS[i % COLORS.length], beep, font, nim });
       startBtn.onclick = () => { startBtn.remove(); beep(520, .06, .05); go(); };
       startBtn.focus();
     }
 
     function result(c, i) {
       [880, 660, 990].forEach((f, k) => setTimeout(() => beep(f, .14, .07, 'triangle'), k * 120));
-      const who = c.names[i], url = link(c);
-      const text = `${c.bet} 내기 결과: ${who}님이 쏜다! 😂\n(${game.title}, 같은 판 다시 보기 👇)`;
+      const who = nim(c.names[i]), url = link(c); // "팀장님" 같은 이름에 님을 또 붙이지 않게
+      const text = `${c.bet} 내기 결과: ${who}이 쏜다! 😂\n(${game.title}, 같은 판 다시 보기 👇)`;
       const box = el('div', { className: 'result', role: 'dialog', ariaModal: 'true', ariaLabel: '내기 결과' });
-      const nameEl = el('div', { className: 'big', textContent: `${who}님이` });
+      const nameEl = el('div', { className: 'big', textContent: `${who}이` });
       nameEl.style.color = COLORS[i % COLORS.length];
       box.append(el('div', { className: 'card' },
         el('div', { className: 'who', textContent: `${c.bet} · ${ruleText(c)}` }),
