@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>생일 눈사람 궁합</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면 + 아래 버튼 줄. 내 생일 = 몸통, 친구 생일 = 머리. 탭해서 머리를 떨어뜨려 쌓으면 궁합 점수 */
+:root{--bg:#081530;--panel:#13284f;--line:#2c4a80;--ink:#f2f7ff;--muted:#9fb3d6;--gold:#ffd166;--accent:#7cc8ff;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);cursor:pointer;max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#06203d;border-color:transparent}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#form{position:fixed;inset:0;margin:auto;width:min(340px,calc(100% - 32px));height:fit-content;max-height:calc(100% - 24px);overflow:auto;box-sizing:border-box;
+  background:rgba(13,30,62,.97);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#form h1{margin:0;font-size:24px;font-weight:900;text-align:center}
+#form .sub{margin:6px 0 14px;color:var(--muted);font-size:13px;text-align:center;line-height:1.5}
+#invite{margin:0 0 12px;padding:8px 10px;border-radius:10px;background:rgba(255,209,102,.15);color:var(--gold);font-size:13px;font-weight:700;text-align:center}
+fieldset{border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:8px 12px 12px;display:flex;gap:6px;flex-wrap:wrap}
+legend{font-weight:900;font-size:14px;padding:0 4px}
+input,select{font:inherit;font-size:16px;padding:8px;border-radius:10px;border:1px solid var(--line);background:#0b1d40;color:var(--ink)}
+input{flex:1 1 100%;min-width:0}select{flex:1}
+#form button{width:100%;margin-top:4px;font-size:16px;padding:12px}
+</style>
+<canvas id="c" aria-label="생일 눈사람 궁합 게임 화면. 화면을 탭하면 친구 눈덩이가 떨어져요"></canvas>
+<div class="bar" id="bar">
+  <button class="primary" id="again">다시 쌓기</button>
+  <button id="change">생일 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<form id="form" hidden>
+  <h1>⛄ 생일 눈사람 궁합</h1>
+  <p class="sub">내 생일은 <b>몸통</b>, 친구 생일은 <b>머리</b>!<br>머리를 딱 맞게 올릴수록 궁합 점수 UP</p>
+  <p id="invite" hidden></p>
+  <fieldset><legend>나 (몸통)</legend><input id="n1" maxlength="6" placeholder="이름 (안 써도 돼요)" aria-label="내 이름"><select id="m1" aria-label="내 생일 월"></select><select id="d1" aria-label="내 생일 일"></select></fieldset>
+  <fieldset><legend>친구 (머리)</legend><input id="n2" maxlength="6" placeholder="친구 이름 (안 써도 돼요)" aria-label="친구 이름"><select id="m2" aria-label="친구 생일 월"></select><select id="d2" aria-label="친구 생일 일"></select></fieldset>
+  <button class="primary" type="submit">눈사람 만들기 ⛄</button>
+</form>
+<script>
+// REEL 모드(릴스 촬영용, snowman.js가 window.REEL을 넣음): 대본(PAIRS)대로 자동으로 떨어뜨리고, frame(t)로 1/30초씩 앞으로만 진행.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, CX=180, GY=592, BY=532, RB=58, RH=40, D=RB+RH, SY=282, AMP=110, PER=2.1, G=1500;
+const LIM=36, PERF=4.5; // 이 안에 떨어지면 붙음 / PERFECT
+const FONT=REEL?'P':'"Gothic A1"';
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){document.getElementById('bar').style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+// 생일 → 눈사람 모양: 월 = 모자/목도리 색, 일 = 표정
+const HAT=['beanie','santa','top','earmuff','crown','ribbon'];
+const HCOL=['#ff5d8f','#e63946','#3a86ff','#ffb703','#ffd166','#c77dff','#2ec4b6','#ff7f51','#8ac926','#f72585','#4cc9f0','#e63946'];
+const SCARF=['#ff5d8f','#ffb703','#3ddc97','#4cc9f0','#b388ff','#ff7f51','#e63946','#2ec4b6','#f72585','#8ac926','#3a86ff','#ffd166'];
+function baseScore(a,b){ // 두 생일(월*100+일)로 정해지는 기본 궁합 30~60, 순서 바꿔도 같음
+  const [p,q]=[a,b].sort((x,y)=>x-y);let h=Math.imul(p,7919)^Math.imul(q,104729);h=Math.imul(h^h>>>13,0x5bd1e995);h^=h>>>15;return 30+((h>>>0)%31)}
+const stackScore=dx=>Math.abs(dx)<=PERF?40:Math.round(8+32*Math.pow(1-(Math.abs(dx)-PERF)/(LIM-PERF),1.3));
+const grade=s=>s>=95?'영혼의 단짝 눈사람':s>=80?'찰떡궁합 눈사람':s>=65?'꽤 괜찮은 눈사람':s>=45?'삐뚤빼뚤 눈사람':'녹아내리는 사이…';
+console.assert(baseScore(1225,214)===baseScore(214,1225)&&stackScore(0)===40&&stackScore(LIM)===8,'점수 계산 오류');
+const dstr=v=>`${Math.floor(v/100)}월 ${v%100}일`;
+
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647;
+const flakes=Array.from({length:90},()=>({x:vr()*W,y:vr()*VH,r:.6+vr()*1.8,v:12+vr()*26,p:vr()*7}));
+const hills=Array.from({length:9},(_,i)=>({x:i*48-20+vr()*20,r:40+vr()*30}));
+
+let P=null, st, t0, vt=0, h, res, EV=[], sparks=[], squish=0;
+const ev=(type,extra={})=>EV.push({type,t:+vt.toFixed(3),...extra});
+// 한 쌍 시작: a=내 생일(몸통), b=친구 생일(머리)
+function start(pair){P=pair;st='swing';t0=vt;h={x:CX,y:SY,vx:0,vy:0,rot:0,th:0,om:0,b:0};res=null;sparks=[];squish=0;ev('pair')}
+function drop(){if(st!=='swing')return;st='fall';h.vy=0;h.t=vt;ev('drop')}
+function land(stuck,dx){
+  const base=baseScore(P.a,P.b),stack=stuck?stackScore(dx):0,perfect=stuck&&Math.abs(dx)<=PERF;
+  res={base,stack,perfect,stuck,total:stuck?base+stack:Math.round(base/2),at:vt};
+  if(perfect)for(let i=0;i<50;i++){const a=vr()*Math.PI*2,v=60+vr()*160;sparks.push({x:h.x,y:h.y-RH,vx:Math.cos(a)*v,vy:Math.sin(a)*v-80,c:['#ffd166','#fff','#7cc8ff','#ff5d8f'][i%4],life:0,max:.7+vr()*.6})}
+}
+function step(dt){
+  vt+=dt;
+  for(const f of flakes){f.y+=f.v*dt;f.x+=Math.sin(vt+f.p)*8*dt;if(f.y>VH)f.y-=VH}
+  for(const s of sparks){s.life+=dt;s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=220*dt}
+  sparks=sparks.filter(s=>s.life<s.max);
+  squish=Math.max(0,squish-dt*3);
+  if(!P)return;
+  const t=vt-t0;
+  if(st==='swing'){h.x=CX+AMP*Math.sin(2*Math.PI*t/PER);h.y=SY+3*Math.sin(t*5);h.rot=.12*Math.cos(2*Math.PI*t/PER);
+    if(P.dropAt!=null&&t>=P.dropAt){h.x=CX+P.dx;drop()}}
+  else if(st==='fall'){h.vy+=G*dt;h.y+=h.vy*dt;h.rot*=.9;const dx=h.x-CX;
+    if(Math.abs(dx)<D&&h.y>=BY-Math.sqrt(D*D-dx*dx)){h.y=BY-Math.sqrt(D*D-dx*dx);squish=1;
+      if(Math.abs(dx)<=LIM){st='stuck';h.rot=Math.asin(dx/D)*.6;land(true,dx);ev('land',{dx:+dx.toFixed(1),perfect:res.perfect})}
+      else{st='roll';h.th=Math.asin(dx/D);h.om=Math.sign(dx)*.6;ev('slip')}}
+    else if(h.y>=GY-RH*.8){st='fly';h.b=0}}
+  else if(st==='roll'){h.om+=G/D*Math.sin(h.th)*dt;h.th+=h.om*dt;h.rot+=h.om*dt*D/RH;h.x=CX+D*Math.sin(h.th);h.y=BY-D*Math.cos(h.th);
+    if(Math.abs(h.th)>1.15){st='fly';h.vx=h.om*D*Math.cos(h.th);h.vy=h.om*D*Math.sin(h.th);h.b=0}}
+  else if(st==='fly'){h.vy+=G*dt;h.x+=h.vx*dt;h.y+=h.vy*dt;h.rot+=h.vx*dt/RH;
+    if(h.y>=GY-RH*.8){h.y=GY-RH*.8;if(h.b===0){ev('thud');land(false,0);squish=1}h.b++;h.vy=-Math.abs(h.vy)*.3;h.vx*=.6;if(Math.abs(h.vy)<40)h.vy=0}
+    if(h.x<RH)h.vx=Math.abs(h.vx);if(h.x>W-RH)h.vx=-Math.abs(h.vx)}
+  if(res&&st!=='result'&&vt-res.at>.7){st='result';ev('score',{total:res.total,perfect:res.perfect,stuck:res.stuck})}
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle='rgba(6,18,44,.9)';ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,hh,c){ctx.beginPath();ctx.roundRect(x,y,w,hh,hh/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function snowball(r){const g=ctx.createRadialGradient(-r*.35,-r*.4,r*.1,0,0,r);g.addColorStop(0,'#fff');g.addColorStop(.7,'#eef5ff');g.addColorStop(1,'#bcd2ef');
+  ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fillStyle=g;ctx.fill();ctx.lineWidth=1.2;ctx.strokeStyle='rgba(120,150,200,.5)';ctx.stroke()}
+function body(v,sq){
+  const m=Math.floor(v/100)-1,d=v%100;
+  ctx.save();ctx.translate(CX,BY);ctx.scale(1+sq*.04,1-sq*.04);
+  ctx.strokeStyle='#6b4423';ctx.lineWidth=3;ctx.lineCap='round'; // 나뭇가지 팔
+  for(const s of [-1,1]){ctx.beginPath();ctx.moveTo(s*RB*.8,-14);ctx.lineTo(s*(RB+30),-44);ctx.moveTo(s*(RB+18),-31);ctx.lineTo(s*(RB+30),-26);ctx.stroke()}
+  snowball(RB);
+  for(let i=0;i<2+d%2;i++)circ(0,-6+i*18,3.6,'#26324a');
+  ctx.fillStyle=SCARF[m];ctx.beginPath();ctx.ellipse(0,-RB+9,RB*.62,9,0,0,7);ctx.fill(); // 목도리
+  ctx.beginPath();ctx.roundRect(RB*.18,-RB+10,13,34,5);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';for(let i=0;i<3;i++)ctx.fillRect(RB*.18,-RB+16+i*10,13,3);
+  ctx.restore();
+}
+function hat(type,c){
+  const T=-RH;
+  if(type==='beanie'){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(0,T+12,RH*.82,24,0,Math.PI,0);ctx.fill();pill(-RH*.86,T+6,RH*1.72,11,'#fff');circ(0,T-14,7,'#fff')}
+  if(type==='santa'){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(-RH*.8,T+10);ctx.quadraticCurveTo(-4,T-40,RH*.9,T-22);ctx.lineTo(RH*.8,T+10);ctx.fill();pill(-RH*.86,T+4,RH*1.72,12,'#fff');circ(RH*.92,T-22,7,'#fff')}
+  if(type==='top'){ctx.fillStyle='#1d2233';ctx.fillRect(-RH*.55,T-26,RH*1.1,34);pill(-RH*.95,T+4,RH*1.9,8,'#1d2233');ctx.fillStyle=c;ctx.fillRect(-RH*.55,T-2,RH*1.1,7)}
+  if(type==='earmuff'){ctx.strokeStyle='#3a3f55';ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,-4,RH*.98,Math.PI*1.08,Math.PI*1.92);ctx.stroke();for(const s of [-1,1])circ(s*RH*.95,-6,11,c)}
+  if(type==='crown'){ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(-RH*.6,T+8);ctx.lineTo(-RH*.6,T-16);ctx.lineTo(-RH*.3,T-4);ctx.lineTo(0,T-22);ctx.lineTo(RH*.3,T-4);ctx.lineTo(RH*.6,T-16);ctx.lineTo(RH*.6,T+8);ctx.fill();circ(0,T-2,3.5,'#e63946')}
+  if(type==='ribbon'){ctx.fillStyle=c;for(const s of [-1,1]){ctx.beginPath();ctx.moveTo(RH*.45,T+6);ctx.lineTo(RH*.45+s*20,T-10);ctx.lineTo(RH*.45+s*20,T+20);ctx.fill()}circ(RH*.45,T+6,6,c)}
+}
+function head(v,x,y,rot,sq){
+  const m=Math.floor(v/100)-1,d=v%100,face=d%4;
+  ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(1+sq*.07,1-sq*.07);
+  snowball(RH);
+  // 표정: 0 웃음, 1 윙크, 2 오 놀람, 3 볼터치 웃음
+  if(face===1){circ(-13,-8,3.6,'#26324a');ctx.strokeStyle='#26324a';ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(9,-8);ctx.lineTo(17,-8);ctx.stroke()}
+  else{circ(-13,-8,3.6,'#26324a');circ(13,-8,3.6,'#26324a')}
+  if(face===3){ctx.globalAlpha=.45;circ(-22,4,6,'#ff7aa2');circ(22,4,6,'#ff7aa2');ctx.globalAlpha=1}
+  ctx.fillStyle='#ff8c32';ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(22,4);ctx.lineTo(-3,7);ctx.fill(); // 당근 코
+  ctx.strokeStyle='#26324a';ctx.lineWidth=2.4;ctx.lineCap='round';ctx.beginPath();
+  if(face===2)ctx.arc(0,18,4,0,7);else ctx.arc(0,10,11,.25*Math.PI,.75*Math.PI);ctx.stroke();
+  hat(HAT[m%6],HCOL[m]);
+  ctx.restore();
+}
+function tag(t,x,y,c,ink='#06203d'){ctx.font=F(900,13);const w=ctx.measureText(t).width+20;pill(x-w/2,y-11,w,22,c);txt(t,x,y+.5,F(900,13),ink)}
+function draw(){
+  ctx.setTransform(1,0,0,1,0,0);
+  const g=ctx.createLinearGradient(0,0,0,1920);g.addColorStop(0,'#0a1638');g.addColorStop(.6,'#173a6e');g.addColorStop(1,'#2b5c96');ctx.fillStyle=g;ctx.fillRect(0,0,1080,1920);
+  ctx.setTransform(S,0,0,S,0,0);
+  circ(300,70,22,'rgba(255,250,220,.9)');circ(310,64,20,'rgba(10,22,56,1)'); // 초승달
+  for(const hl of hills)circ(hl.x,GY+20,hl.r+20,'rgba(200,225,255,.18)');
+  ctx.fillStyle='#e8f2ff';ctx.fillRect(0,GY,W,VH-GY);ctx.beginPath();ctx.ellipse(CX,GY+2,170,14,0,0,7);ctx.fill();
+  ctx.fillStyle='rgba(150,180,220,.35)';ctx.beginPath();ctx.ellipse(CX,GY+4,RB*1.1,7,0,0,7);ctx.fill();
+  if(P){
+    body(P.a,st==='stuck'||st==='result'&&res.stuck?squish*.5:0);
+    if(st==='swing'){ctx.strokeStyle='rgba(255,255,255,.35)';ctx.setLineDash([3,5]);ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(h.x,h.y+RH+4);ctx.lineTo(h.x,BY-RB-6);ctx.stroke();ctx.setLineDash([])}
+    head(P.b,h.x,h.y,h.rot,squish);
+    // 이름표: 몸통 = 나, 머리 = 친구
+    tag(P.na?`${P.na} · ${dstr(P.a)}`:dstr(P.a),CX,BY+30,'#ffd166');
+    if(st==='swing'||st==='fall')tag(P.nb?`${P.nb} · ${dstr(P.b)}`:dstr(P.b),h.x,h.y-RH-26,'#7cc8ff');
+  }
+  for(const f of flakes){ctx.globalAlpha=.5+.4*Math.sin(f.p+vt);circ(f.x,f.y,f.r,'#fff')}ctx.globalAlpha=1;
+  for(const s of sparks){ctx.globalAlpha=1-s.life/s.max;circ(s.x,s.y,2,s.c)}ctx.globalAlpha=1;
+  if(P&&res){const k=Math.min(1,(vt-res.at)/.25);
+    if(res.perfect&&vt-res.at<.7)txt('PERFECT!',CX,BY-D-RH-40,F(900,30*(.6+.4*k)),'#ffd166','center',6);
+    if(!res.stuck&&vt-res.at<.9)txt('와르르…',CX,BY-D-20,F(900,30*(.6+.4*k)),'#ff8fab','center',6);}
+  if(st==='result'){const e=Math.min(1,(vt-res.at-.7)/.3),sc=.6+.4*(1-Math.pow(1-e,3))+(e>=1?0:.15*Math.sin(e*Math.PI));
+    ctx.globalAlpha=e;
+    txt(`${res.total}점`,CX,262,F(900,62*sc),res.total>=80?'#ffd166':'#fff','center',8);
+    txt(grade(res.total),CX,306,F(900,19),'#fff','center',5);
+    txt(res.stuck?`생일 궁합 ${res.base} + 쌓기 ${res.stack}`:`생일 궁합 ${res.base} ÷ 2 (와르르)`,CX,332,F(700,13),'#cfe3ff','center',4);
+    ctx.globalAlpha=1;}
+  if(st==='end')drawEnd();
+  if(!REEL)drawGameUI();
+}
+function drawEnd(){
+  const e=Math.min(1,(vt-t0)/.4);ctx.globalAlpha=e;
+  ctx.save();ctx.translate(CX,BY);snowball(RB);ctx.restore();ctx.save();ctx.translate(CX,BY-D);snowball(RH);ctx.restore();
+  txt('?',CX,BY-D+2,F(900,46),'#7cc8ff');txt('?',CX,BY+4,F(900,60),'#ffd166');
+  tag('나의 생일',CX,BY+30,'#ffd166');tag('친구 생일',CX,BY-D-RH-22,'#7cc8ff');
+  txt('??점',CX,272,F(900,62),'#fff','center',8);
+  ctx.globalAlpha=1;
+}
+function drawGameUI(){
+  txt('생일 눈사람 궁합',14,26,F(900,15),'#fff','left',3);
+  if(st==='swing')txt('탭! 친구 눈덩이 떨어뜨리기',CX,618,F(900,15),'#2b5c96');
+  if(st==='result'){txt(res.total>=95?'친구한테 자랑하자! 🎉':'아래 결과 공유로 친구랑 비교해봐!',CX,190,F(800,13),'#ffd166','center',3);
+    if(vt-res.at>1.6)txt('탭하면 다시 쌓기',CX,624,F(700,12),'#55759f')}
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true, heard=0;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;ac=ac||new AudioContext();const o=ac.createOscillator(),gn=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);gn.gain.setValueAtTime(v,ac.currentTime);gn.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(gn).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='drop')tone(900,.06,.3,'sine',300);if(e.type==='land')tone(140,.18,.2,'sine',70);if(e.type==='slip')tone(500,.07,.4,'sine',150);if(e.type==='thud')tone(90,.2,.3,'sine',50);
+  if(e.type==='score')(e.perfect?[523,659,784,1047]:e.stuck?[523,659,784]:[392,330,262]).forEach((f,i)=>setTimeout(()=>tone(f,.09,.3),i*110))}}
+const $=id=>document.getElementById(id), form=$('form');
+for(const k of ['1','2']){$('m'+k).innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">${i+1}월</option>`).join('');
+  const days=()=>{const n=new Date(2024,$('m'+k).value,0).getDate(),v=$('d'+k).value;$('d'+k).innerHTML=Array.from({length:n},(_,i)=>`<option value="${i+1}">${i+1}일</option>`).join('');$('d'+k).value=Math.min(v||1,n)};
+  $('m'+k).onchange=days;days()}
+const val=k=>+$('m'+k).value*100+ +$('d'+k).value, clean=s=>s.trim().replace(/[<>]/g,'').slice(0,6);
+let pair=null;
+function play(){start({...pair});heard=EV.length}
+form.onsubmit=e=>{e.preventDefault();pair={a:val('1'),b:val('2'),na:clean($('n1').value),nb:clean($('n2').value)};
+  try{localStorage.setItem('snowman-me',JSON.stringify({v:pair.a,n:pair.na}))}catch(_){}
+  form.hidden=true;play();tone(880,.08,.12)};
+function ask(){form.hidden=false;P=null;st='input'}
+cv.addEventListener('pointerdown',()=>{if(st==='swing'){drop()}else if(st==='result'&&vt-res.at>1.6)play()});
+addEventListener('keydown',e=>{if(e.code==='Space'&&form.hidden){e.preventDefault();if(st==='swing')drop();else if(st==='result')play()}});
+$('again').onclick=()=>pair?play():ask();
+$('change').onclick=ask;
+$('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+$('share').onclick=async()=>{
+  // 받은 사람이 열면 내 생일이 '친구' 칸에 미리 들어가 있게
+  const base=location.href.split('?')[0], url=pair?`${base}?f=${pair.a}${pair.na?'&n='+encodeURIComponent(pair.na):''}`:base;
+  const who=pair&&pair.nb?pair.nb+'랑':'친구랑';
+  const text=res&&st==='result'?`⛄ 생일 눈사람 궁합: ${who} ${res.total}점 (${grade(res.total)})! 너랑 나는 몇 점일까? 내 생일 넣어놨어`:'⛄ 생일 눈사람 궁합: 내 생일은 몸통, 친구 생일은 머리! 우리 몇 점?';
+  try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+' '+url);$('share').textContent='복사했어요!'}}catch(_){}
+};
+if(!REEL){
+  const q=new URLSearchParams(location.search),f=+q.get('f'),fn=clean(q.get('n')||'');
+  try{const me=JSON.parse(localStorage.getItem('snowman-me'));if(me){$('m1').value=Math.floor(me.v/100);$('m1').onchange();$('d1').value=me.v%100;$('n1').value=me.n||''}}catch(_){}
+  if(f>=101&&f<=1231&&f%100>=1&&f%100<=31){$('m2').value=Math.floor(f/100);$('m2').onchange();$('d2').value=f%100;$('n2').value=fn;
+    $('invite').textContent=`${fn||'친구'}(${dstr(f)})가 궁합을 보냈어요! 내 생일만 넣으면 돼요`;$('invite').hidden=false}
+  ask();
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;step(dt);sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 대본 ---------- */
+if(REEL){
+  const FDT=1/30, TITLE_S=1.2, HOLD=1.9, END_S=3.6;
+  // 1/3+8/21 → 붙음, 5/5+11/30 → 와르르, 12/25+2/12 → PERFECT 98점
+  const PAIRS=[{a:103,b:821,dx:14},{a:505,b:1130,dx:-50},{a:1225,b:212,dx:0}];
+  // 흔들리는 머리가 dx를 지나는 첫 순간(0.8초 뒤부터)에 떨어뜨린다
+  for(const p of PAIRS){let t=.8;const at=t=>AMP*Math.sin(2*Math.PI*t/PER);while(Math.abs(at(t)-p.dx)>1.2)t+=1/480;p.dropAt=t}
+  let cur=-1;const seed0=vseed,flakes0=flakes.map(f=>({...f}));
+  const tick=()=>{
+    if(cur<0&&vt>=TITLE_S){cur=0;start(PAIRS[0])}
+    else if(cur>=0&&cur<PAIRS.length&&st==='result'&&vt-res.at>=.7+HOLD){cur++;if(cur<PAIRS.length)start(PAIRS[cur]);else{st='end';t0=vt;P=null;ev('end')}}
+    step(FDT)};
+  while(!(st==='end'&&vt-t0>=END_S))tick();
+  window.DUR=+vt.toFixed(3);window.EVENTS=EV.slice();
+  console.assert(EV.filter(e=>e.type==='score').map(e=>e.total).join()==='79,25,98','대본 점수가 바뀜: '+EV.filter(e=>e.type==='score').map(e=>e.total));
+  // 처음부터 다시 (같은 대본 → 같은 판)
+  vt=0;cur=-1;P=null;st=null;EV=[];sparks=[];vseed=seed0;flakes.forEach((f,i)=>Object.assign(f,flakes0[i]));
+  window.frame=t=>{const f=Math.round(t/FDT);while(Math.round(vt/FDT)<f)tick();draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
