@@ -28,6 +28,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;margin-top:10px}
 <script>
 // 종류(cat)별로 묶어서 보여 줌. 새 게임은 GAMES 맨 위에 추가하고 cat을 CATS 중 하나로 (없으면 CATS에 새 종류 추가)
 const CATS = [
+  {id:'bet',      ico:'🍚', name:'내기 게임',       desc:'이름 넣고 밥값·커피 내기! 누가 쏠까?'},
   {id:'simple',   ico:'🎯', name:'간단 게임',      desc:'탭 한 번으로 바로! 혼자 기록 깨기'},
   {id:'race',     ico:'🏁', name:'누가 이길까?',    desc:'내 나라·띠·MBTI 골라서 응원하기'},
   {id:'together', ico:'👥', name:'같이 하는 게임',  desc:'링크 보내서 친구랑 같이'},
@@ -35,6 +36,9 @@ const CATS = [
   {id:'pc',       ico:'💻', name:'PC 프로그램',     desc:'컴퓨터에서 쓰는 것들'},
 ];
 const GAMES = [
+  {cat:'bet',      href:'bet/ladder/',   ico:'🪜', name:'사다리 타기',   desc:'숨은 💸 칸에 걸린 사람이 쏜다'},
+  {cat:'bet',      href:'bet/roulette/', ico:'🎡', name:'돌림판',        desc:'화살표에 멈춘 사람이 쏜다'},
+  {cat:'bet',      href:'bet/snail/',    ico:'🐌', name:'달팽이 레이스', desc:'꼴찌가 쏠까, 1등이 쏠까?'},
  {cat:'fortune', href:'snowman/', ico:'⛄', name:'생일 눈사람 궁합', desc:'내 생일은 몸통, 친구 생일은 머리! 우리 궁합 몇 점?'},
   {cat:'race',     href:'ring/',     ico:'🐯', name:'12띠 링 탈출',          desc:'돌아가는 고리 5겹! 내 띠는 몇 등으로 탈출할까?'},
   {cat:'race',     href:'penguin/',  ico:'🐧', name:'MBTI 펭귄 서바이벌',     desc:'갈라지는 얼음판 밀어내기! 내 MBTI는 몇 위?'},
