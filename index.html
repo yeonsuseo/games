@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>낭만 게임 모음</title>
+<title>루팡 게임방</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@500;700;900&display=swap">
 <style>
 :root{--bg:#0d1424;--card:#18223a;--line:#2c3a5e;--ink:#fff7ee;--muted:#9aa6c4;--gold:#ffd166;color-scheme:dark}
@@ -20,7 +20,7 @@ a.back{color:var(--gold);font-weight:900;text-decoration:none;font-size:15px;ali
 a.back:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 footer{color:var(--muted);font-size:12px;text-align:center;margin-top:10px}
 </style></head><body><main>
-<h1 id="title">낭만 게임 모음</h1>
+<h1 id="title">루팡 게임방</h1>
 <p class="sub" id="sub"></p>
 <div id="list" style="display:contents"></div>
 <footer>@dev.rupang</footer>
@@ -52,7 +52,7 @@ function show() {
   const c = CATS.find(c => '#' + c.id === location.hash);
   const $ = id => document.getElementById(id);
   if (!c) {
-    $('title').textContent = '낭만 게임 모음';
+    $('title').textContent = '루팡 게임방';
     $('sub').textContent = '릴스에 나온 게임, 종류를 골라서 바로 해보세요';
     $('list').innerHTML = CATS.map(c => [c, GAMES.filter(g => g.cat === c.id).length])
       .filter(([, n]) => n).map(([c, n]) => card('a', `class="game cat" href="#${c.id}"`, c.ico, c.name, c.desc, n + '개 →')).join('');
