@@ -53,10 +53,16 @@ const BET = (() => {
       history.replaceState(null, '', location.pathname);
       app.replaceChildren(top(), title(), el('p', { className: 'muted', textContent: game.desc }));
       // 무슨 내기?
-      const betIn = el('input', { type: 'text', value: st.bet, maxLength: 14, placeholder: '직접 쓰기 (예: 🍦 아이스크림)', ariaLabel: '무슨 내기인지 직접 쓰기' });
+      let etc = !PRESETS.includes(st.bet); // ✏️ 기타 = 직접 쓰기
+      const betIn = el('input', { type: 'text', value: etc ? st.bet : '', maxLength: 14, placeholder: '무슨 내기? 직접 쓰기 (예: 🍦 아이스크림)', ariaLabel: '무슨 내기인지 직접 쓰기' });
       const chips = el('div', { className: 'row' });
-      const drawChips = () => chips.replaceChildren(...PRESETS.map(p => el('button', { className: 'chip' + (p === st.bet ? ' on' : ''), textContent: p, type: 'button', onclick() { st.bet = p; betIn.value = p; drawChips(); } })));
-      betIn.oninput = () => { st.bet = cleanBet(betIn.value); drawChips(); };
+      const chip = (text, on, onclick) => el('button', { className: 'chip' + (on ? ' on' : ''), textContent: text, type: 'button', onclick });
+      const drawChips = () => {
+        chips.replaceChildren(...PRESETS.map(p => chip(p, !etc && p === st.bet, () => { etc = false; st.bet = p; drawChips(); })),
+          chip('✏️ 기타', etc, () => { etc = true; drawChips(); betIn.focus(); }));
+        betIn.hidden = !etc;
+      };
+      betIn.oninput = () => { st.bet = cleanBet(betIn.value); };
       drawChips();
       const betBox = el('div', { className: 'box' }, el('h2', { textContent: '무슨 내기?' }), chips, betIn);
       // 규칙 (달팽이처럼 순위가 있는 게임만)
@@ -75,7 +81,7 @@ const BET = (() => {
           c.style.background = COLORS[i % COLORS.length]; c.style.color = '#10131c'; c.style.borderColor = 'transparent'; return c;
         }));
         count.textContent = `참가자 ${st.names.length}명`;
-        go.disabled = st.names.length < 2; go.textContent = st.names.length < 2 ? '2명 이상 넣어 주세요' : `${game.emoji} 시작!`;
+        go.disabled = st.names.length < 2; go.textContent = st.names.length < 2 ? '2명 이상 넣어 주세요' : `${game.emoji} 게임 들어가기 →`;
       };
       const add = () => {
         const parts = nameIn.value.split(',').map(clean).filter(Boolean); // 쉼표로 여러 명 한 번에 (이름 하나는 8자까지)
@@ -86,7 +92,11 @@ const BET = (() => {
       nameIn.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } };
       const addBtn = el('button', { className: 'btn small', type: 'button', textContent: '추가', onclick: add });
       const nameBox = el('div', { className: 'box' }, count, el('div', { className: 'row' }, nameIn, addBtn), list);
-      go.onclick = () => { if (st.names.length < 2) return; store.set(st); play({ names: st.names.slice(), bet: st.bet, rule: game.rules ? st.rule : 'last', seed: newSeed() }); };
+      go.onclick = () => {
+        if (st.names.length < 2) return;
+        if (etc && !betIn.value.trim()) { toast('무슨 내기인지 적어 주세요'); return betIn.focus(); }
+        if (etc) st.bet = cleanBet(betIn.value);
+        store.set(st); play({ names: st.names.slice(), bet: st.bet, rule: game.rules ? st.rule : 'last', seed: newSeed() }); };
       drawNames();
       app.append(betBox);
       if (game.rules) app.append(el('div', { className: 'box' }, el('h2', { textContent: '누가 쏠까?' }), ruleRow));
@@ -105,10 +115,13 @@ const BET = (() => {
 
     function play(c) {
       history.replaceState(null, '', link(c)); // 주소창 = 이 판의 공유 링크
-      beep(520, .06, .05);
       const { c: cv, g } = canvas(game.W, game.H);
-      app.replaceChildren(top(), el('div', { className: 'head' }, el('span', { className: 'tag', textContent: c.bet }), el('span', { className: 'tag', textContent: ruleText(c) })), cv);
-      game.play(c, g, i => setTimeout(() => result(c, i), 600), { rng: rng(c.seed), color: i => COLORS[i % COLORS.length], beep, font });
+      const startBtn = el('button', { className: 'btn', type: 'button', textContent: '▶ 시작!' });
+      app.replaceChildren(top(), el('div', { className: 'head' }, el('span', { className: 'tag', textContent: c.bet }), el('span', { className: 'tag', textContent: ruleText(c) })), cv, startBtn);
+      // 게임은 준비 화면만 그려 두고, 시작 버튼을 눌러야 움직임 (사다리는 그때까지 가로줄을 가림)
+      const go = game.play(c, g, i => setTimeout(() => result(c, i), 600), { rng: rng(c.seed), color: i => COLORS[i % COLORS.length], beep, font });
+      startBtn.onclick = () => { startBtn.remove(); beep(520, .06, .05); go(); };
+      startBtn.focus();
     }
 
     function result(c, i) {

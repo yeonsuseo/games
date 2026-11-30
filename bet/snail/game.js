@@ -5,7 +5,7 @@ BET.start({
     const N = c.names.length, r = k.rng, W = 360, H = 560, S = 96, F = 326, top = 64;
     const lane = Math.min(56, (H - top - 40) / N), DT = 1 / 60;
     const sn = c.names.map(() => ({ x: S, v: 0, tv: 25, t: 0, boost: 0, nap: 0, done: false, rank: 0 }));
-    let finished = 0, loser = -1, acc = 0, last = null, count = 1.8;
+    let finished = 0, loser = -1, acc = 0, last = null, count = 1.8, started = false;
     function step() { // 고정 간격 시뮬레이션: 같은 seed면 화면 속도와 상관없이 같은 결과
       sn.forEach((s, i) => {
         if (s.done) return;
@@ -40,9 +40,9 @@ BET.start({
         if (i === loser) { g.strokeStyle = '#ff6b6b'; g.lineWidth = 3; g.strokeRect(2, top + i * lane + 2, W - 4, lane - 4); }
       });
       g.font = k.font(15); g.fillStyle = '#9aa6c4';
-      const msg = count > 0 ? '' : loser >= 0 ? `💸 ${c.names[loser]}님 당첨!` : c.rule === 'last' ? '꼴찌가 쏜다… 끝까지 봐요!' : '1등이 쏜다! 천천히 가요…';
+      const msg = !started ? '시작을 누르면 출발해요' : count > 0 ? '' : loser >= 0 ? `💸 ${c.names[loser]}님 당첨!` : c.rule === 'last' ? '꼴찌가 쏜다… 끝까지 봐요!' : '1등이 쏜다! 천천히 가요…';
       g.fillText(msg, W / 2, H - 18);
-      if (count > 0) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.font = k.font(72); g.fillText(String(Math.ceil(count / .6)), W / 2, H / 2); }
+      if (started && count > 0) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.font = k.font(72); g.fillText(String(Math.ceil(count / .6)), W / 2, H / 2); }
     }
     let shownCount = 4;
     function frame(now) {
@@ -59,6 +59,7 @@ BET.start({
       if (loser >= 0) { k.beep(196, .35, .09, 'sawtooth'); return done(loser); }
       requestAnimationFrame(frame);
     }
-    requestAnimationFrame(frame);
+    draw();
+    return () => { started = true; requestAnimationFrame(frame); };
   },
 });
