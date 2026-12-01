@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>송년회에서 나는 어떤 캐릭터? 🍻 심리테스트</title>
+<meta property="og:title" content="송년회에서 나는 어떤 캐릭터? 🍻">
+<meta property="og:description" content="질문 6개! 8가지 송년회 캐릭터 중 너는 몇 번?">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gothic+A1:wght@500;700;900&display=swap">
+<style>
+:root{--bg:#120d24;--card:#1f1838;--line:#3a2f63;--ink:#fff7ee;--muted:#b3a8d6;--gold:#ffd166;color-scheme:dark}
+*{box-sizing:border-box}body,p,div,button{word-break:keep-all}
+body{margin:0;min-height:100vh;color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;
+  background:radial-gradient(120% 60% at 50% 0,#3b1f5c 0,#120d24 60%) fixed,#120d24;
+  padding:22px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+main{max-width:440px;margin:0 auto}
+.scr{display:flex;flex-direction:column;gap:12px;animation:in .28s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(14px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.tag{align-self:flex-start;background:var(--gold);color:#1a1a1a;font-weight:900;font-size:13px;padding:5px 11px;border-radius:9px}
+h1,.q,.rname{font-family:"Black Han Sans","Gothic A1",sans-serif;font-weight:400;margin:0;letter-spacing:-.5px}
+h1{font-size:31px;line-height:1.15}h1 em{font-style:normal;color:var(--gold)}
+.sub{color:var(--muted);font-weight:700;margin:0;font-size:14px}
+.banner{background:#2b1f4d;border:1.5px dashed var(--gold);border-radius:14px;padding:11px 13px;font-weight:900;font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ty{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:13px;background:var(--card);border:1.5px solid var(--line);font-weight:900;font-size:13px;line-height:1.2}
+.ty .e{font-size:24px;flex:none}.ty .n{color:var(--muted);font-size:11px;display:block}
+.ty.hi{background:var(--c);border-color:#fff;color:#1a1a1a;transform:scale(1.05);box-shadow:0 0 22px var(--c)}.ty.hi .n{color:#1a1a1a}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn{border:0;border-radius:15px;padding:15px;font-weight:900;font-size:17px;background:var(--gold);color:#1a1a1a;width:100%}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn:focus-visible,.ans:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.prog{display:flex;align-items:center;gap:10px;font-weight:900;color:var(--muted);font-size:13px}
+.bar{flex:1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--gold);border-radius:9px}
+.q{font-size:27px;line-height:1.25;margin:6px 0 4px}
+.ans{display:flex;gap:11px;align-items:center;text-align:left;width:100%;padding:14px 13px;border-radius:15px;background:var(--card);border:1.5px solid var(--line);font-weight:700;font-size:16px}
+.ans b{flex:none;width:27px;height:27px;border-radius:8px;display:grid;place-items:center;background:var(--line);font-size:13px}
+.ans.on{background:var(--gold);color:#1a1a1a;border-color:#fff}.ans.on b{background:#1a1a1a;color:var(--gold)}
+.center{text-align:center}
+.rcard{border-radius:22px;padding:20px 18px 18px;background:linear-gradient(160deg,var(--c),#1f1838 78%);border:2px solid var(--c);text-align:center;box-shadow:0 10px 40px #0008}
+.num{display:inline-block;background:#1a1a1a;color:var(--gold);font-weight:900;border-radius:9px;padding:4px 10px;font-size:14px}
+.big{font-size:68px;line-height:1;margin:8px 0 4px}
+.rname{font-size:33px}
+.sting{margin:12px 0 0;font-weight:900;font-size:17px;background:#0006;border-radius:12px;padding:11px 12px;line-height:1.35}
+.desc{margin:10px 0 0;color:#efe6ff;font-weight:700;font-size:14px;line-height:1.45}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pair div{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px 11px;font-size:12px;font-weight:700;color:var(--muted);line-height:1.35}
+.pair strong{display:block;color:var(--ink);font-size:15px;margin:3px 0}
+.vs{background:#2b1f4d;border-radius:14px;padding:11px 13px;font-weight:900;text-align:center}
+.save{color:var(--muted);font-weight:700;font-size:13px;text-align:center;margin:0}
+h2{font-size:18px;margin:14px 0 0}
+.list{display:flex;flex-direction:column;gap:7px}
+.row{display:flex;gap:10px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:13px;padding:9px 11px;font-size:13px;font-weight:700;line-height:1.35}
+.row .e{font-size:24px;flex:none}.row strong{display:block;font-size:14px;font-weight:900}.row span span{color:var(--muted)}
+.row.me{border-color:var(--gold);background:#2e2450}
+a.home{color:var(--gold);font-weight:900;text-decoration:none;text-align:center;padding:8px}
+footer{color:var(--muted);font-size:12px;text-align:center;margin-top:16px}
+</style></head><body><main id="app"></main><footer>@dev.rupang · 재미로 보는 테스트예요</footer>
+<script>
+// 송년회 캐릭터 심리테스트: 질문 6개 × 답 4개, 답마다 유형 점수를 더해 가장 높은 유형 (동점이면 번호 작은 쪽). 공유 링크 ?r=유형번호
+const T = [ // n번 = 인덱스+1. mate/care = 짝꿍/조심할 유형 번호
+  {e:'🎤', name:'건배사 장인', c:'#ff8fab', sting:'건배사 시키기도 전에 이미 일어나 있음', desc:'마이크 없어도 목소리가 마이크. 모임의 시작 버튼은 늘 나다.', mate:8, mw:'둘이 붙으면 텐션 MAX', care:7, cw:'갑자기 시켰다가 둘 다 얼어붙음'},
+  {e:'🍗', name:'안주 지킴이', c:'#ffb703', sting:'대화는 못 들었는데 안주 리필 타이밍은 다 앎', desc:'메뉴 고르는 눈이 제일 정확하다. 남은 안주는 절대 버리지 않는다.', mate:6, mw:'가성비 메뉴 최강 콤비', care:4, cw:'사진 찍는 사이 음식이 식음'},
+  {e:'🚕', name:'1차 후 순간이동러', c:'#8ecae6', sting:'1차 계산할 때 이미 택시 안에 있음', desc:'인사는 짧게, 퇴장은 빠르게. 다음 날 컨디션은 내가 1등.', mate:7, mw:'조용히 같이 빠져나가는 사이', care:5, cw:'팔 잡히면 3차까지 끌려감'},
+  {e:'📸', name:'단체사진 감독', c:'#cdb4db', sting:'"한 장만 더!"가 벌써 열 번째', desc:'조명·각도·자리 배치까지 체크. 추억은 내 앨범에 다 있다.', mate:1, mw:'건배 순간을 완벽하게 찍어줌', care:3, cw:'단체사진에 꼭 한 명이 없음'},
+  {e:'🎲', name:'2차 주동자', c:'#ff7b54', sting:'"딱 한 잔만"이 3차까지 감', desc:'끝나 갈 때 눈이 빛난다. 2차 장소는 이미 머릿속에 있다.', mate:8, mw:'둘이면 새벽까지 논스톱', care:6, cw:'2차 영수증 보고 정산 요정 기절'},
+  {e:'🧾', name:'정산 요정', c:'#80ed99', sting:'계좌번호 보내기 전에 이미 엑셀 켬', desc:'1/N은 소수점까지 정확하게. 이 사람 덕분에 모임이 굴러간다.', mate:2, mw:'메뉴도 돈도 깔끔한 조합', care:5, cw:'정산을 세 번 하게 만듦'},
+  {e:'😴', name:'구석 힐링러', c:'#a0c4ff', sting:'제일 조용했는데 다음 날 제일 피곤함', desc:'구석 자리에서 조용히 리액션 담당. 있는 듯 없는 듯 꼭 와 있다.', mate:3, mw:'말 안 해도 통하는 퇴근 메이트', care:1, cw:'건배사 지목당할까 봐 조마조마'},
+  {e:'🔥', name:'분위기 메이커', c:'#ff5d8f', sting:'내가 조용하면 다들 "무슨 일 있어?" 물어봄', desc:'게임·노래·리액션 다 된다. 내가 있는 테이블이 제일 시끄럽다.', mate:5, mw:'2차 가자는 말에 1초 만에 OK', care:7, cw:'텐션 차이로 구석이 더 구석으로'},
+];
+const Q = [ // [질문, [답, {유형번호: 점수}] × 4]
+  ['송년회 공지가 떴다!<br>나의 첫 반응은?', [['메뉴판부터 검색해 본다', {2:2, 6:1}], ['2차 어디 갈지 생각한다', {5:2, 8:1}], ['몇 시에 끝나는지 확인한다', {3:2, 7:1}], ['단톡방에 "가즈아🔥" 먼저 친다', {8:2, 1:1}]]],
+  ['자리에 앉을 때<br>나는 어디로?', [['다 보이는 가운데 자리', {8:2, 1:1}], ['안주 제일 가까운 자리', {2:2}], ['출입문 가까운 구석', {3:2, 7:1}], ['조명 좋은 사진 명당', {4:2}]]],
+  ['갑자기<br>"건배사 한마디 해!"', [['기다렸다는 듯 일어난다', {1:3}], ['"위하여!" 하고 바로 먹는다', {2:1, 3:1}], ['얼굴 빨개져서 옆 사람 지목', {7:2}], ['건배하는 순간을 찍는다', {4:2}]]],
+  ['1차가 끝나 간다.<br>나는?', [['"2차 어디 갈래?" 먼저 묻는다', {5:3}], ['조용히 택시 앱을 켠다', {3:3}], ['남은 안주 포장되는지 묻는다', {2:2}], ['"자 단체사진 한 장!"', {4:2, 8:1}]]],
+  ['계산할 시간!<br>나는?', [['총액 ÷ 인원 이미 계산 끝', {6:3}], ['"일단 내가 낼게, 나중에 줘"', {1:1, 5:1}], ['화장실 간 사이 끝나 있길…', {7:2, 3:1}], ['"2차는 내가 쏜다!"', {5:2, 8:1}]]],
+  ['다음 날 단톡방에서<br>나는?', [['어제 사진 100장 투척', {4:3}], ['"입금 부탁드려요🙏" + 계좌', {6:2}], ['읽기만 하고 조용히 회복 중', {7:2}], ['"어제 레전드였다ㅋㅋ"', {8:2, 1:1}]]],
+];
+function score(picks) { // picks: 질문마다 고른 답 번호(0~3) → 유형 번호(1~8)
+  const s = Array(9).fill(0);
+  picks.forEach((a, i) => { for (const [k, v] of Object.entries(Q[i][1][a][1])) s[k] += v; });
+  let best = 1; for (let k = 2; k <= 8; k++) if (s[k] > s[best]) best = k;
+  return best;
+}
+const $ = id => document.getElementById(id), app = $('app');
+const ty = (n, cls = '') => `<div class="ty ${cls}" data-n="${n}" style="--c:${T[n-1].c}"><span class="e">${T[n-1].e}</span><span><span class="n">${n}번</span>${T[n-1].name}</span></div>`;
+const grid = (hi = 0) => `<div class="grid">${T.map((_, i) => ty(i + 1, i + 1 === hi ? 'hi' : '')).join('')}</div>`;
+const label = n => `${T[n-1].e} ${n}번 ${T[n-1].name}`;
+const friend = (() => { const r = +new URLSearchParams(location.search).get('r'); return r >= 1 && r <= 8 ? r : 0; })();
+let picks = [];
+
+function renderStart() {
+  app.innerHTML = `<div class="scr"><span class="tag">🍻 송년회 심리테스트</span>
+    <h1>송년회에서 나는<br><em>어떤 캐릭터?</em></h1>
+    <p class="sub">질문 6개 · 8가지 캐릭터 중 너는 몇 번?</p>
+    ${friend ? `<div class="banner">친구는 ${label(friend)}! 너는 몇 번?</div>` : ''}
+    ${grid()}
+    <button class="btn" id="go">테스트 시작 ▶</button></div>`;
+  $('go').onclick = () => { picks = []; renderQ(0); };
+}
+function renderQ(i, on = -1) {
+  const [q, ans] = Q[i];
+  app.innerHTML = `<div class="scr"><div class="prog">Q${i + 1} / 6<span class="bar"><i style="width:${(i + (on >= 0)) / 6 * 100}%"></i></span></div>
+    <p class="q">${q}</p>${ans.map(([t], k) => `<button class="ans${k === on ? ' on' : ''}" data-k="${k}"><b>${'ABCD'[k]}</b>${t}</button>`).join('')}</div>`;
+  if (window.REEL) return;
+  app.querySelectorAll('.ans').forEach(b => b.onclick = () => {
+    if (picks.length > i) return; // 연타 방지
+    picks.push(+b.dataset.k); b.classList.add('on');
+    setTimeout(() => i < 5 ? renderQ(i + 1) : analyze(), 320);
+  });
+}
+function renderAnalyzing(hi) {
+  app.innerHTML = `<div class="scr" style="animation:none"><span class="tag">🔍 결과 분석 중…</span><p class="q">너의 송년회 캐릭터는?</p>${grid(hi)}</div>`;
+}
+function analyze() { // 하이라이트가 돌다가 점점 느려지며 결과에 멈춤
+  const r = score(picks), seq = [], t0 = performance.now();
+  for (let k = 0, t = 0, gap = 60; k < 14 || (k % 8) + 1 !== r; k++, t += gap, gap *= 1.11) seq.push([t, (k % 8) + 1]);
+  const end = seq[seq.length - 1][0];
+  (function loop() {
+    const t = performance.now() - t0, cur = [...seq].reverse().find(s => s[0] <= t);
+    renderAnalyzing(cur[1]);
+    if (t < end + 450) requestAnimationFrame(loop); else renderResult(r);
+  })();
+}
+function renderResult(n) {
+  const m = T[n-1], url = location.origin + location.pathname + '?r=' + n;
+  const rel = !friend ? '' : friend === n ? '똑같은 유형! 🤝 송년회에서 서로 거울 보는 느낌'
+    : (m.mate === friend || T[friend-1].mate === n) ? '짝꿍 조합! 💞 둘이 같은 테이블 앉아야 함'
+    : (m.care === friend || T[friend-1].care === n) ? '조심 조합! ⚠️ 서로의 페이스를 존중하자' : '무난한 조합 🙂 송년회 무사히 끝날 듯';
+  app.innerHTML = `<div class="scr" aria-live="polite"><p class="sub center">나의 송년회 캐릭터는</p>
+    <div class="rcard" style="--c:${m.c}"><span class="num">${n}번</span><div class="big">${m.e}</div><p class="rname">${m.name}</p>
+      <p class="sting">"${m.sting}"</p><p class="desc">${m.desc}</p></div>
+    <div class="pair"><div>💞 짝꿍<strong>${T[m.mate-1].e} ${T[m.mate-1].name}</strong>${m.mw}</div><div>⚠️ 조심<strong>${T[m.care-1].e} ${T[m.care-1].name}</strong>${m.cw}</div></div>
+    ${friend ? `<div class="vs">친구 ${label(friend)} × 나<br>${rel}</div>` : ''}
+    <button class="btn" id="share">📩 친구한테 보내기</button>
+    <button class="btn ghost" id="again">다시 하기</button>
+    <p class="save">🔖 저장해두고 송년회 때 서로 몇 번인지 맞혀보기</p>
+    <h2 id="all">8가지 송년회 캐릭터 한눈에</h2>
+    <div class="list">${T.map((t, i) => `<div class="row${i + 1 === n ? ' me' : ''}"><span class="e">${t.e}</span><span><strong>${i + 1}번 ${t.name}</strong><span>${t.sting}</span></span></div>`).join('')}</div>
+    <a class="home" href="../../">← 다른 게임도 해보기</a></div>`;
+  $('again').onclick = () => { picks = []; renderQ(0); scrollTo(0, 0); };
+  $('share').onclick = async () => {
+    const text = `나는 송년회 ${n}번 ${m.e} ${m.name}래 ㅋㅋ\n"${m.sting}"\n너는 몇 번이야? 👉`;
+    try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(text + ' ' + url); $('share').textContent = '링크 복사했어요! 단톡방에 붙여넣기 📋'; } }
+    catch (e) { if (e.name !== 'AbortError') prompt('이 링크를 복사해서 보내주세요', url); }
+  };
+  if (!window.REEL) scrollTo(0, 0);
+}
+if (!window.REEL) renderStart();
+</script>
+</body></html>
