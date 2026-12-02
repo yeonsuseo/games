@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>성씨 눈썰매 레이스 · 12월 운 1등 성씨는?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 성씨 썰매 12대가 눈 언덕을 내려오는 레이스, 들어온 순서 = 12월 운 순위 */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:26px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .lbl{font-size:13px;font-weight:900;color:var(--gold);margin-top:6px}
+.form .row{display:flex;gap:8px;justify-content:center}
+.form input{width:52px;height:52px;box-sizing:border-box;text-align:center;font:inherit;font-weight:900;font-size:22px;border-radius:14px;border:2px solid var(--line);background:#0e1a3d;color:#fff}
+.form input#m0{width:72px;height:72px;font-size:32px;border-color:var(--gold)}
+.form .note{color:var(--muted);font-size:12px}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+.hint{color:var(--muted);font-size:12px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="성씨 눈썰매 레이스 화면. 12개 성씨 썰매가 눈 언덕을 내려와요. 들어온 순서가 12월 운 순위예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden>친구가 보낸 레이스예요! 시작하면 같은 판이 나와요</div>
+  <h1>🛷 성씨 눈썰매 레이스</h1>
+  <p>12개 성씨 썰매가 눈 언덕을 내려와요<br>들어온 순서 = <b>오늘 뽑은 12월 운 순위</b></p>
+  <div class="lbl">내 성씨</div>
+  <div class="row"><input id="m0" maxlength="3" placeholder="김" aria-label="내 성씨" autocomplete="off"></div>
+  <div class="lbl">친구 성씨 (선택, 최대 3개)</div>
+  <div class="row"><input id="m1" maxlength="3" aria-label="친구 성씨 1" autocomplete="off"><input id="m2" maxlength="3" aria-label="친구 성씨 2" autocomplete="off"><input id="m3" maxlength="3" aria-label="친구 성씨 3" autocomplete="off"></div>
+  <div class="note">목록에 없는 성씨(남궁·제갈 등)도 같이 달려요</div>
+  <button class="primary" id="go">레이스 시작 🛷</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">성씨 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, surname.js가 window.REEL을 넣음): 전부 자동, 시드 고정, frame(t)로 1/30초씩 앞으로만 진행.
+// 물리는 1/120초 고정 스텝이라 같은 시드면 같은 판이 나온다. 게임 시드 = 날짜 + 성씨 목록 (같은 날 같은 성씨면 같은 판).
+const REEL=!!window.REEL;
+const SK=1.3, W=360, VH=640, S=3, DT=1/120, TOP=210, XL=74, XR=340, CX=(XL+XR)/2, L=3000, CAMY=280, V0=150, GR=260;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const DEF=['김','이','박','최','정','강','조','윤','장','임','한','오'];
+const COLS=['#ff595e','#ff924c','#ffca3a','#8ac926','#2ec4b6','#1982c4','#6a4c93','#f15bb5','#00bbf9','#9b5de5','#fb5607','#3a86ff'];
+// 순위별 12월 운 (1등 → 12등)
+const LUCK=[['🏆','12월 대박운, 뭘 해도 됨'],['💰','보너스 들어올 운'],['🍀','소원 하나 이뤄지는 달'],['💌','연락 끊긴 사람한테 연락 옴'],
+  ['🎁','선물 복 터지는 달'],['🍗','맛있는 거 얻어먹을 운'],['😴','푹 쉬면 운이 따라옴'],['🛍️','지름신 옴, 근데 잘 삼'],
+  ['☕','커피 내기는 피하세요'],['🧤','장갑 잃어버릴 운, 챙기기'],['🐢','느려도 연말에 몰아서 옴'],['🛡️','몸조심, 대신 1월에 대박']];
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(물리 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+let ss, OB, NM, MINE, simT, vt, state, EV, winner, winSim, fins, leader, lastOne, finalOn, doneT, countT, ts, slowWin, cam, parts, snow, goT;
+const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(3),...extra})};
+function reset(sd,names=DEF,mine=[]){
+  seed=sd; vseed=sd%2147483646+1; NM=names; MINE=mine;
+  const gx=(XR-XL-40)/5;
+  ss=names.map((n,i)=>{const row=i%2,col=i>>1;
+    return {i,n,x:XL+20+col*gx+(row?gx/2:0)-(row&&col===5?gx:0),y:row?-30:0,vx:0,vy:0,z:0,vz:0,rot:0,rv:0,stun:0,tx:0,tt:0,fin:0,rank:0,ry:0,
+      p1:rnd()*7,p2:rnd()*7,f1:.45+rnd()*.5,f2:1.1+rnd()*.8,sk:(rnd()-.5)*.03,led:false,last:false}});
+  ss.forEach(s=>{s.tx=s.x;s.ry=s.i});
+  // 장애물: 눈덩이(부딪히면 빙글 + 감속) · 눈 둔덕(점프 + 가속)
+  OB=[]; for(let y=330;y<L-240;){
+    if(rnd()<.3) OB.push({t:'r',x:XL+42+rnd()*(XR-XL-84),y,w:62});
+    else {const n=1+Math.floor(rnd()*2.6);for(let k=0;k<n;k++)OB.push({t:'b',x:XL+14+rnd()*(XR-XL-28),y:y+(rnd()-.5)*40,r:8,hit:0})}
+    y+=120+rnd()*100}
+  simT=0; vt=0; state=REEL?'title':'count'; EV=[]; winner=null; winSim=0; fins=[]; leader=-1; lastOne=-1; finalOn=false; doneT=0; countT=0; ts=1; goT=0;
+  cam=-CAMY; parts=[];
+  snow=Array.from({length:60},()=>({x:vr()*W,y:vr()*VH,s:.6+vr()*1.4,v:14+vr()*26,p:vr()*7}));
+}
+function burst(x,y,c,n,sp){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.4+vr()*.5,r:1.2+vr()*1.8})}}
+function rankAll(){
+  const rest=ss.filter(s=>!s.fin).sort((a,b)=>b.y-a.y);
+  [...fins,...rest].forEach((s,k)=>s.rank=k+1);
+}
+function step(){
+  simT+=DT;
+  let top=-1e9; for(const s of ss) if(!s.fin) top=Math.max(top,s.y);
+  for(const s of ss){
+    if(s.fin){s.vy=Math.max(0,s.vy-150*DT);s.y+=s.vy*DT;s.vx*=.98;s.x=clamp(s.x+s.vx*DT,XL+9,XR-9);continue}
+    s.tt-=DT; if(s.tt<=0){s.tt=.9+rnd()*1.6; s.tx=XL+16+rnd()*(XR-XL-32)}
+    // 목표 속도: 썰매마다 다른 물결 + 뒤처지면 살짝 따라잡기 (판이 벌어지지 않게)
+    let T=V0*(1+s.sk+.08*Math.sin(simT*s.f1+s.p1)+.05*Math.sin(simT*s.f2+s.p2))+Math.min(top-s.y,240)*.13;
+    if(s.stun>0){s.stun-=DT;T*=.25}
+    if(s.z>0){s.vz-=GR*DT;s.z+=s.vz*DT;if(s.z<=0){s.z=0;s.vz=0;burst(s.x,s.y,'#ffffff',6,50)}}
+    else s.vy+=(T-s.vy)*(s.stun>0?4:1.1)*DT;
+    s.vx+=((s.tx-s.x)*3-s.vx*2.2)*DT; s.x=clamp(s.x+s.vx*DT,XL+11,XR-11);
+    const py=s.y; s.y+=s.vy*DT;
+    s.rot+=s.rv*DT; s.rv*=Math.exp(-2.2*DT);
+    if(s.stun<=0&&s.rot){s.rot=((s.rot+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;s.rot*=Math.exp(-7*DT);if(Math.abs(s.rot)<.01)s.rot=0}
+    if(s.z===0)for(const o of OB){
+      if(o.t==='r'){if(py<o.y&&s.y>=o.y&&Math.abs(s.x-o.x)<o.w/2){s.vz=100;s.z=.01;s.vy*=1.12;ev('jump',{i:s.i})}}
+      else if(!o.hit&&Math.abs(s.x-o.x)<o.r+9&&Math.abs(s.y-o.y)<o.r+11){
+        o.hit=1;s.stun=.7;s.vy*=.4;s.rv=(rnd()<.5?-1:1)*(11+rnd()*4);burst(o.x,o.y,'#ffffff',16,90);ev('crash',{i:s.i})}
+    }
+    if(s.y>=L){s.fin=simT;fins.push(s);ev('finish',{i:s.i,k:fins.length});
+      if(fins.length===1){winner=s;winSim=simT;burst(s.x,L,'#ffd166',40,140);ev('win',{i:s.i})}}
+  }
+  // 썰매끼리 부딪히면 옆으로 밀림, 뒤에 있던 쪽은 살짝 느려짐
+  for(let a=0;a<ss.length;a++)for(let b=a+1;b<ss.length;b++){
+    const p=ss[a],q=ss[b]; if(p.fin||q.fin||p.z>6||q.z>6) continue;
+    const dx=q.x-p.x,dy=q.y-p.y; if(Math.abs(dx)>=19||Math.abs(dy)>=28) continue;
+    const push=(19-Math.abs(dx))/2*(dx<0?-1:1)||.5; p.x-=push;q.x+=push;
+    const back=dy>0?p:q; back.vy*=.997;
+  }
+  // 선두·꼴찌 바뀜 (출발 1초 뒤부터)
+  if(!winner&&simT>1){
+    let lead=null,last=null; for(const s of ss){if(!lead||s.y>lead.y)lead=s;if(!last||s.y<last.y)last=s}
+    if(lead.i!==leader){leader=lead.i;ev('lead',{i:lead.i,y:Math.round(lead.y)})}
+    if(last.i!==lastOne){lastOne=last.i}
+    if(simT>2){lead.led=true;last.last=true}
+    if(!finalOn&&lead.y>L-560){finalOn=true;ev('final',{i:lead.i})}
+  }
+}
+
+// 비디오 한 프레임(릴스) 또는 화면 한 프레임(게임)만큼 진행
+const TITLE_S=1.2, COUNT_S=1.6, HOLD_S=7, PODIUM_S=3;
+function advance(dt){
+  if(state==='title'&&vt>=TITLE_S){state='count';countT=0}
+  if(state==='count'){const k=Math.floor(countT/(COUNT_S/3));if(k>=3){state='play';goT=vt;ev('go')}else if(EV.filter(e=>e.type==='count').length<=k)ev('count');countT+=dt}
+  if(state==='play'){
+    ts=slowWin&&simT>=slowWin[0]&&simT<=slowWin[1]?.3:1;
+    const n=Math.round(dt*ts/DT); for(let i=0;i<n;i++) step();
+    // 1등 들어오고 3등까지 들어오면(최대 4초) 시상대
+    if(winner&&((fins.length>=3&&simT-winSim>1.2)||simT-winSim>4)){rankAll();ev('done');state='done';doneT=0}
+  }
+  if(state==='done') doneT+=dt;
+  // 카메라: 선두를 따라가다 결승선에서 멈춤
+  let lead=-1e9; for(const s of ss) lead=Math.max(lead,s.fin?L:s.y);
+  const tgt=Math.min(lead,L+40)-CAMY; cam+=(tgt-cam)*Math.min(1,dt*5);
+  const order=[...ss].sort((a,b)=>(a.fin||1e9)-(b.fin||1e9)||b.y-a.y);
+  order.forEach((s,k)=>s.ry+=(k-s.ry)*Math.min(1,dt*7));
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.95;p.vy*=.95}
+  parts=parts.filter(p=>p.life<p.max);
+  if(state==='play'&&vr()<.9)for(const s of ss)if(!s.fin&&s.z===0&&s.vy>60&&vr()<.35)parts.push({x:s.x+(vr()-.5)*12,y:s.y-12,vx:(vr()-.5)*30,vy:-s.vy*.15,c:'#ffffff',life:0,max:.35,r:1+vr()*1.5});
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+const sy=y=>TOP+(y-cam);
+// 머리(성씨 글자) — 순위표·시상대에서도 같은 모양
+function head(s,x,y,r){
+  circ(x,y,r,'#fff');ctx.lineWidth=r*.24;ctx.strokeStyle=COLS[s.i];ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+  txt(s.n,x,y+r*.04,F(900,r*(s.n.length>1?.82:1.18)),'#141c36');
+}
+function sled(s){
+  const x=s.x,y=sy(s.y),k=(1+s.z/45)*SK,me=MINE.includes(s.i);
+  if(y<TOP-30||y>VH+40) return;
+  if(s.z>0){ctx.globalAlpha=.25;ctx.beginPath();ctx.ellipse(x+s.z*.35,y+s.z*.45,13,19,0,0,7);ctx.fillStyle='#2a3d6e';ctx.fill();ctx.globalAlpha=1}
+  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(-s.vx,Math.max(40,s.vy))*.6+s.rot);ctx.scale(k,k);
+  if(me||s.i===leader&&state==='play'){ctx.shadowColor=me?'#fff':'#ffd166';ctx.shadowBlur=14}
+  // 썰매 (아래쪽이 앞)
+  ctx.strokeStyle='#3b2a1a';ctx.lineWidth=2;ctx.lineCap='round';
+  for(const d of [-7,7]){ctx.beginPath();ctx.moveTo(d,-12);ctx.lineTo(d,17);ctx.quadraticCurveTo(d,24,d*.4,24);ctx.stroke()}
+  ctx.beginPath();ctx.roundRect(-8,-10,16,28,4);ctx.fillStyle=COLS[s.i];ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(-6,6,12,3);ctx.fillRect(-6,12,12,3);
+  ctx.beginPath();ctx.ellipse(0,1,9,6,0,0,7);ctx.fillStyle='rgba(20,28,54,.55)';ctx.fill(); // 어깨
+  ctx.restore();
+  head(s,x,y-6*k,9.5*k);
+  if(me){pill(x-11,y-6*k-9.5*k-13,22,11,'#fff');txt(s.i===MINE[0]?'나':'친구',x,y-6*k-9.5*k-7.5,F(900,s.i===MINE[0]?8:7),'#141c36')}
+}
+function star(x,y,r,c,rot){ctx.beginPath();for(let k=0;k<18;k++){const a=rot+k*Math.PI/9,rr=k%2?r*.66:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+function tree(x,y,s,rot=0){star(x+4,y+6,14*s,'rgba(40,60,110,.22)',rot);star(x,y,14*s,'#17543d',rot);star(x,y,10*s,'#1f7a52',rot+.2);star(x,y,6*s,'#2fa36b',rot+.4);circ(x-4*s,y-5*s,2.6*s,'#f4f9ff');circ(x+5*s,y+2*s,2*s,'#f4f9ff');circ(x,y,1.8*s,'#6b4a2a')}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  // 눈밭
+  const g=ctx.createLinearGradient(0,TOP,0,VH);g.addColorStop(0,'#dfe9f8');g.addColorStop(1,'#f4f8ff');ctx.fillStyle=g;ctx.fillRect(0,TOP,W,VH-TOP);
+  // 눈 결(월드 좌표 고정 점 → 내려가는 느낌)
+  const t0=Math.floor((cam-40)/40);
+  for(let r=t0;r<t0+14;r++){const h=hash('r'+r);for(let j=0;j<4;j++){const x=XL+((h>>>(j*7))%(XR-XL)),y=sy(r*40+((h>>>(j*5+3))%40));if(y>TOP)circ(x,y,1.3,'rgba(120,150,200,.35)')}}
+  // 출발선 · 결승선
+  const line=(yy,lbl)=>{const y=sy(yy);if(y<TOP-30||y>VH+20)return;for(let x=XL,k=0;x<XR;x+=10,k++){ctx.fillStyle=k%2?'#141c36':'#fff';ctx.fillRect(x,y-5,10,5);ctx.fillStyle=k%2?'#fff':'#141c36';ctx.fillRect(x,y,10,5)}
+    pill(CX-34,y-30,68,20,'#ff5d73');txt(lbl,CX,y-19.5,F(900,12),'#fff')};
+  line(14,'출발');line(L,'결승');
+  // 장애물
+  for(const o of OB){const y=sy(o.y);if(y<TOP-30||y>VH+30)continue;
+    if(o.t==='r'){const gr=ctx.createLinearGradient(0,y-12,0,y+12);gr.addColorStop(0,'#ffffff');gr.addColorStop(1,'#a9c1e8');ctx.beginPath();ctx.ellipse(o.x+3,y+5,o.w/2,12,0,0,7);ctx.fillStyle='rgba(60,90,150,.25)';ctx.fill();ctx.beginPath();ctx.ellipse(o.x,y,o.w/2,12,0,0,7);ctx.fillStyle=gr;ctx.fill();
+      ctx.strokeStyle='#4f7cc9';ctx.lineWidth=2.2;for(const d of [-12,0,12]){ctx.beginPath();ctx.moveTo(o.x+d-5,y-3);ctx.lineTo(o.x+d,y+3);ctx.lineTo(o.x+d+5,y-3);ctx.stroke()}}
+    else if(!o.hit){circ(o.x+2,y+3,o.r,'rgba(60,90,150,.25)');circ(o.x,y,o.r,'#fbfdff');circ(o.x+2,y+2,o.r*.7,'#d4e1f5');circ(o.x-2.5,y-2.5,o.r*.35,'#fff')}}
+  // 양옆 나무
+  const tr0=Math.floor((cam-60)/52);
+  for(let r=tr0;r<tr0+11;r++){const h=hash('t'+r),y=sy(r*52+(h%20));tree(XR+14+(h>>>3)%9,y,.85+(h>>>4)%4*.1,h%7);tree(XL-14-((h>>>8)%9),y+26,.85+(h>>>12)%4*.1,(h>>>9)%7)}
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;circ(p.x,sy(p.y),p.r,p.c)}ctx.globalAlpha=1;
+  // 썰매 (공중·나·선두가 위에)
+  for(const s of [...ss].sort((a,b)=>a.z-b.z||MINE.includes(a.i)-MINE.includes(b.i)||(a.i===leader)-(b.i===leader))) sled(s);
+  // 왼쪽 실시간 순위 (내 성씨 찾기)
+  if(state!=='done'){ctx.fillStyle='rgba(8,14,36,.5)';ctx.beginPath();ctx.roundRect(3,TOP+6,52,12*34+6,10);ctx.fill();
+    for(const s of ss){const y=TOP+10+s.ry*34,top1=Math.round(s.ry)===0&&state==='play',me=MINE.includes(s.i);
+      pill(6,y,46,30,top1?'#ffd166':me?'rgba(255,255,255,.9)':'rgba(255,255,255,.14)');
+      txt(Math.round(s.ry)+1+'',16,y+15.5,F(900,11),top1||me?'#141c36':'#cfe0ff');head(s,36,y+15,11)}}
+  // 위 헤더 (밤하늘 + 눈). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#081028');hg.addColorStop(1,'#1c2f66');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  ctx.fillStyle='#2a4180';ctx.beginPath();ctx.moveTo(0,TOP);for(let x=0;x<=W;x+=30)ctx.lineTo(x,TOP-22-18*Math.abs(Math.sin(x*.021+1)));ctx.lineTo(W,TOP);ctx.fill();
+  const fg=ctx.createLinearGradient(0,TOP,0,TOP+26);fg.addColorStop(0,'rgba(28,47,102,.55)');fg.addColorStop(1,'rgba(28,47,102,0)');ctx.fillStyle=fg;ctx.fillRect(0,TOP,W,26);
+  for(const f of snow){const y=(f.y+vt*f.v)%VH,x=(f.x+Math.sin(vt+f.p)*8+W)%W;ctx.globalAlpha=y<TOP?.8:.5;circ(x,y,f.s,'#fff')}ctx.globalAlpha=1;
+  if(!REEL){txt('🛷 성씨 눈썰매 레이스',CX-XL/2+20,40,F(900,20),'#fff');
+    const d=new Date(),me=ss[MINE[0]];txt(`${d.getMonth()+1}/${d.getDate()} 오늘 뽑은 12월 운 순위`,CX-XL/2+20,68,F(700,12),'#cfe0ff');
+    if(me&&state!=='done')txt(`내 ${me.n}씨 지금 ${Math.round(me.ry)+1}등`,CX-XL/2+20,130,F(900,18),'#ffd166','center',4)}
+  // 제목 · 카운트다운 · 출발
+  if(state==='title'){ctx.fillStyle='rgba(8,14,36,.6)';ctx.fillRect(0,330,W,170);txt('12개 성씨 눈썰매',CX,378,F(800,18),'#bfe0ff','center',4);txt('12월 운 1등은?',CX,424,F(900,30),'#fff','center',6)}
+  if(state==='count'){const n=3-Math.floor(countT/(COUNT_S/3));txt(Math.max(1,n)+'',CX,420,F(900,110),'#fff','center',8)}
+  if(state==='play'&&vt-goT<.6) txt('출발!',CX,420,F(900,60),'#ff5d73','center',8,'#fff');
+  if(ts<1&&state==='play') txt('슬로모션',CX,TOP+30,F(900,18),'#ff5d73','center',4,'#fff');
+  if(state==='done') drawDone();
+}
+function drawDone(){
+  const e=1-Math.pow(1-Math.min(1,doneT/.5),3), order=[...ss].sort((a,b)=>a.rank-b.rank);
+  ctx.fillStyle=`rgba(8,14,36,${.86*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
+  const pod=Math.min(1,doneT/PODIUM_S)<1, tab=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(pod||tab<1){ // 시상대 1~3등
+    ctx.globalAlpha=e*(1-tab);
+    txt('12월 운 순위',CX,TOP+40,F(900,18),'#ffd166','center',3);
+    [[1,CX-80,110,.8],[0,CX,150,1.4],[2,CX+80,80,.3]].forEach(([k,x,h,d])=>{const s=order[k],y0=VH-120,pop=Math.min(1,Math.max(0,(doneT-d)/.3));
+      ctx.fillStyle=['#ffd166','#cfd8e8','#e0a96d'][k];ctx.fillRect(x-36,y0-h,72,h);txt(k+1+'등',x,y0-h+24,F(900,20),'#141c36');
+      if(pop>0){head(s,x,y0-h-34-10*(1-pop),26*(.6+.4*pop));if(pop>=1)emo(LUCK[k][0],x+24,y0-h-58,18)}});
+    txt('들어온 순서 = 12월 운',CX,VH-90,F(800,14),'#cfe0ff');
+  }
+  if(tab>0){ // 전체 순위표 + 운 한 줄
+    ctx.globalAlpha=e*tab;
+    order.forEach((s,k)=>{const y=TOP+8+k*34,me=MINE.includes(s.i);
+      pill(6,y,W-12,30,me?'#fff':k===0?'#ffd166':'rgba(255,255,255,.1)');const ink=me||k===0?'#141c36':'#fff';
+      txt(k+1+'',22,y+15.5,F(900,13),me||k===0?'#141c36':'#9fb1d9');head(s,46,y+15,11);
+      txt(s.n+'씨',62,y+15.5,F(900,13),ink,'left');emo(LUCK[k][0],112,y+15,14);
+      txt(LUCK[k][1],124,y+15.5,F(800,12),ink,'left')});
+  }
+  ctx.globalAlpha=1;
+  if(!REEL&&MINE.length){const m=ss[MINE[0]];txt(`내 ${m.n}씨 ${m.rank}등! ${LUCK[m.rank-1][0]}`,CX-XL/2+20,124,F(900,22),'#ffd166','center',4);txt(LUCK[m.rank-1][1],CX-XL/2+20,156,F(800,14),'#fff','center',3)}
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='count')tone(660,.08,.15);if(e.type==='go')tone(1320,.1,.35);if(e.type==='jump')tone(420,.05,.2,'sine',900);
+  if(e.type==='crash')tone(200,.07,.18,'square',90);if(e.type==='final')tone(110,.12,.4,'sawtooth',90);
+  if(e.type==='win')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const $=id=>document.getElementById(id), form=$('form');
+const clean=v=>{v=v.replace(/\s/g,'');if(v.length>1)v=v.replace(/씨$/,'');return v.replace(/[^가-힣A-Za-z]/g,'').slice(0,2)};
+const today=()=>{const d=new Date();return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`};
+let mine=[], day=today();
+function start(){
+  mine=[...new Set([0,1,2,3].map(k=>clean($('m'+k).value)).filter(Boolean))];
+  if(!mine.length){$('m0').focus();$('m0').placeholder='?';return}
+  try{localStorage.setItem('sled-me',mine[0])}catch(e){}
+  const names=[...mine,...DEF.filter(n=>!mine.includes(n))].slice(0,12);
+  reset(hash(day+'|'+names.join(',')),names,mine.map((_,k)=>k));heard=0;form.style.display='none';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?s=김,박&d=20261202 → 같은 날짜·성씨로 같은 판
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({s:mine.join(','),d:day}), m=ss[MINE[0]];
+  const text=m&&state==='done'?`성씨 눈썰매 레이스에서 ${m.n}씨 ${m.rank}등! 12월 운: ${LUCK[m.rank-1][0]} ${LUCK[m.rank-1][1]}\n너네 성씨는 몇 등이야?`:'성씨 눈썰매 레이스: 12월 운 1등 성씨는?';
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=(q.get('s')||'').split(',').map(clean).filter(Boolean).slice(0,4);
+  if(sent.length){sent.forEach((n,k)=>$('m'+k).value=n);if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');$('banner').hidden=false}
+  else try{$('m0').value=localStorage.getItem('sled-me')||''}catch(e){}
+  $('go').onclick=start;
+  form.addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  $('again').onclick=()=>{form.style.display='flex';day=today();$('banner').hidden=true};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day),DEF,[]); state='idle'; // 입력 화면 뒤에는 출발선만
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(form.style.display==='none')advance(dt);else{vt+=dt}sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 미리 돌려서 재밌는 판 고르기 ---------- */
+if(REEL){
+  const FDT=1/30;
+  const simulate=(sd,slow)=>{reset(sd);slowWin=slow;while(!(state==='done'&&doneT>=HOLD_S)&&vt<120)advance(FDT);
+    const win=EV.find(e=>e.type==='win'),go=EV.find(e=>e.type==='go');
+    if(win){const ranks=ss.map(s=>s.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~12가 아님')}
+    const leads=EV.filter(e=>e.type==='lead').length, f2=fins[1]?fins[1].fin-fins[0].fin:9;
+    const kib=[0,1,2].map(i=>ss[i].led+ss[i].last), late=EV.filter(e=>e.type==='lead'&&win&&e.t>win.t-4).length;
+    return {sd,dur:vt,ev:EV,winT:win?.t,simWin:winSim,play:win?win.t-go.t:99,leads,gap:f2,kib,late,winner:winner&&winner.n,crashes:EV.filter(e=>e.type==='crash').length};};
+  let best=null;
+  for(let sd=1;sd<=100;sd++){
+    const r=simulate(sd,null); if(!r.winT) continue;
+    // 레이스 약 18초 · 선두 자주 바뀜 · 김·이·박이 1등과 꼴찌를 오감 · 결승 접전 · 막판 역전
+    const score=Math.abs(r.play-18)/2+Math.max(0,8-r.leads)*.5+r.kib.reduce((a,k)=>a+(2-k),0)+(r.gap>.5?2:0)+(r.late?0:1.5);
+    if(!best||score<best.score) best={...r,score};
+  }
+  const sw=[best.simWin-1,best.simWin+.1], r=simulate(best.sd,sw);
+  window.PICK={sd:best.sd,win:r.winner,play:+best.play.toFixed(1),leads:best.leads,gap:+best.gap.toFixed(2),kib:best.kib,crashes:best.crashes,score:+best.score.toFixed(2)}; window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev;
+  window.ORDER=[...ss].sort((a,b)=>a.rank-b.rank).map(s=>s.n);
+  reset(best.sd); slowWin=sw;
+  let shown=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
