@@ -54,12 +54,26 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 const REEL=!!window.REEL;
 const SK=1.3, W=360, VH=640, S=3, DT=1/120, TOP=210, XL=74, XR=340, CX=(XL+XR)/2, L=3000, CAMY=280, V0=150, GR=260;
 const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-const DEF=['김','이','박','최','정','강','조','윤','장','임','한','오'];
-const COLS=['#ff595e','#ff924c','#ffca3a','#8ac926','#2ec4b6','#1982c4','#6a4c93','#f15bb5','#00bbf9','#9b5de5','#fb5607','#3a86ff'];
-// 순위별 12월 운 (1등 → 12등)
-const LUCK=[['🏆','12월 대박운, 뭘 해도 됨'],['💰','보너스 들어올 운'],['🍀','소원 하나 이뤄지는 달'],['💌','연락 끊긴 사람한테 연락 옴'],
+// 2탄(?set=all 또는 window.SET='all'): 1탄 12성씨 + 댓글 요청 12성씨 = 24대, 2027 새해 운
+const ALL=(window.SET||new URLSearchParams(location.search).get('set'))==='all';
+const DEF=['김','이','박','최','정','강','조','윤','장','임','한','오',...(ALL?['유','소','차','류','손','연','전','민','황','선','여','문']:[])], N=DEF.length;
+// 유·류, 연·전, 선·전처럼 비슷한 글자는 확실히 다른 색
+const COLS=['#ff595e','#ff924c','#ffca3a','#8ac926','#2ec4b6','#1982c4','#6a4c93','#f15bb5','#00bbf9','#9b5de5','#fb5607','#3a86ff',
+  '#d62828','#f77f00','#b8b000','#2b9348','#0096c7','#ff8fab','#003f88','#7209b7','#c9a227','#00a896','#9c6644','#495057'];
+const LBL=ALL?'2027 새해 운':'12월 운';
+// 순위별 운 (1등 → 꼴찌). 2탄은 꼴찌까지 전부 좋게 끝냄 (1탄 댓글: 낮은 등수 운세가 기분 나쁘다는 반응)
+const LUCK=ALL?[['🏆','2027 대박운, 뭘 해도 됨'],['💰','통장 두둑해지는 해'],['🍀','소원 하나 꼭 이뤄짐'],['💘','설레는 인연 들어옴'],
+  ['🎁','선물 복 터지는 해'],['✈️','여행 운 활짝'],['📈','하는 일마다 쑥쑥'],['🍗','맛있는 거 얻어먹을 운'],
+  ['🤝','귀인 만나는 해'],['🎉','웃을 일 많은 해'],['🛍️','지름신 와도 잘 삼'],['🏠','집에 좋은 일 생김'],
+  ['💪','건강운 최고'],['📚','배우는 거 다 내 것'],['🎤','노래방 100점 운'],['☕','커피 쿠폰 쌓이는 해'],
+  ['🌱','천천히 확실하게 크는 해'],['🧧','용돈 들어올 운'],['😴','푹 쉬어도 일이 풀림'],['🌙','하반기에 몰아서 대박'],
+  ['🧤','잃어버린 거 다 찾음'],['🐢','늦게 와도 크게 옴'],['🎯','한 방이 있는 해'],['🐑','마지막에 웃는 성씨, 2027 주인공']]
+ :[['🏆','12월 대박운, 뭘 해도 됨'],['💰','보너스 들어올 운'],['🍀','소원 하나 이뤄지는 달'],['💌','연락 끊긴 사람한테 연락 옴'],
   ['🎁','선물 복 터지는 달'],['🍗','맛있는 거 얻어먹을 운'],['😴','푹 쉬면 운이 따라옴'],['🛍️','지름신 옴, 근데 잘 삼'],
   ['☕','커피 내기는 피하세요'],['🧤','장갑 잃어버릴 운, 챙기기'],['🐢','느려도 연말에 몰아서 옴'],['🛡️','몸조심, 대신 1월에 대박']];
+// 24대는 썰매를 조금 작게, 서로 더 밀어내고, 따라잡기를 약하게 해 줄이 길게 늘어지게 (뭉쳐서 글자가 가려지지 않게)
+const SZ=N>12?1.1:SK, CD=N>12?24:19, RB=N>12?.06:.13;
+console.assert(LUCK.length===N&&COLS.length>=N,'성씨 수와 운세·색 수가 안 맞음');
 const cv=document.getElementById('c'), ctx=cv.getContext('2d');
 cv.width=W*S; cv.height=VH*S;
 if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
@@ -75,9 +89,10 @@ let ss, OB, NM, MINE, simT, vt, state, EV, winner, winSim, fins, leader, lastOne
 const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(3),...extra})};
 function reset(sd,names=DEF,mine=[]){
   seed=sd; vseed=sd%2147483646+1; NM=names; MINE=mine;
-  const gx=(XR-XL-40)/5;
-  ss=names.map((n,i)=>{const row=i%2,col=i>>1;
-    return {i,n,x:XL+20+col*gx+(row?gx/2:0)-(row&&col===5?gx:0),y:row?-30:0,vx:0,vy:0,z:0,vz:0,rot:0,rv:0,stun:0,tx:0,tt:0,fin:0,rank:0,ry:0,
+  const gx=(XR-XL-40)/5, RW=Math.ceil(names.length/6); // 6대씩 줄 (12대 = 2줄, 24대 = 4줄)
+  ss=names.map((n,i)=>{const row=i%RW,col=Math.floor(i/RW);
+    const x=RW<=2?XL+20+col*gx+(row?gx/2:0)-(row&&col===5?gx:0):XL+20+(row%2?gx*.3+col*gx*.88:col*gx);
+    return {i,n,x,y:-(RW>2?44:30)*row,vx:0,vy:0,z:0,vz:0,rot:0,rv:0,stun:0,tx:0,tt:0,fin:0,rank:0,ry:0,
       p1:rnd()*7,p2:rnd()*7,f1:.45+rnd()*.5,f2:1.1+rnd()*.8,sk:(rnd()-.5)*.03,led:false,last:false}});
   ss.forEach(s=>{s.tx=s.x;s.ry=s.i});
   // 장애물: 눈덩이(부딪히면 빙글 + 감속) · 눈 둔덕(점프 + 가속)
@@ -101,7 +116,7 @@ function step(){
     if(s.fin){s.vy=Math.max(0,s.vy-150*DT);s.y+=s.vy*DT;s.vx*=.98;s.x=clamp(s.x+s.vx*DT,XL+9,XR-9);continue}
     s.tt-=DT; if(s.tt<=0){s.tt=.9+rnd()*1.6; s.tx=XL+16+rnd()*(XR-XL-32)}
     // 목표 속도: 썰매마다 다른 물결 + 뒤처지면 살짝 따라잡기 (판이 벌어지지 않게)
-    let T=V0*(1+s.sk+.08*Math.sin(simT*s.f1+s.p1)+.05*Math.sin(simT*s.f2+s.p2))+Math.min(top-s.y,240)*.13;
+    let T=V0*(1+s.sk+.08*Math.sin(simT*s.f1+s.p1)+.05*Math.sin(simT*s.f2+s.p2))+Math.min(top-s.y,240)*RB;
     if(s.stun>0){s.stun-=DT;T*=.25}
     if(s.z>0){s.vz-=GR*DT;s.z+=s.vz*DT;if(s.z<=0){s.z=0;s.vz=0;burst(s.x,s.y,'#ffffff',6,50)}}
     else s.vy+=(T-s.vy)*(s.stun>0?4:1.1)*DT;
@@ -120,8 +135,8 @@ function step(){
   // 썰매끼리 부딪히면 옆으로 밀림, 뒤에 있던 쪽은 살짝 느려짐
   for(let a=0;a<ss.length;a++)for(let b=a+1;b<ss.length;b++){
     const p=ss[a],q=ss[b]; if(p.fin||q.fin||p.z>6||q.z>6) continue;
-    const dx=q.x-p.x,dy=q.y-p.y; if(Math.abs(dx)>=19||Math.abs(dy)>=28) continue;
-    const push=(19-Math.abs(dx))/2*(dx<0?-1:1)||.5; p.x-=push;q.x+=push;
+    const dx=q.x-p.x,dy=q.y-p.y; if(Math.abs(dx)>=CD||Math.abs(dy)>=28) continue;
+    const push=(CD-Math.abs(dx))/2*(dx<0?-1:1)||.5; p.x-=push;q.x+=push;
     const back=dy>0?p:q; back.vy*=.997;
   }
   // 선두·꼴찌 바뀜 (출발 1초 뒤부터)
@@ -135,7 +150,8 @@ function step(){
 }
 
 // 비디오 한 프레임(릴스) 또는 화면 한 프레임(게임)만큼 진행
-const TITLE_S=1.2, COUNT_S=1.6, HOLD_S=7, PODIUM_S=3;
+const PG=12, PAGES=Math.ceil(N/PG), PAGE_S=3.2; // 순위표 한 장 = 12줄, 24대면 두 장
+const TITLE_S=1.2, COUNT_S=1.6, PODIUM_S=3, HOLD_S=PAGES>1?PODIUM_S+PAGES*PAGE_S+.8:7;
 function advance(dt){
   if(state==='title'&&vt>=TITLE_S){state='count';countT=0}
   if(state==='count'){const k=Math.floor(countT/(COUNT_S/3));if(k>=3){state='play';goT=vt;ev('go')}else if(EV.filter(e=>e.type==='count').length<=k)ev('count');countT+=dt}
@@ -170,7 +186,7 @@ function head(s,x,y,r){
   txt(s.n,x,y+r*.04,F(900,r*(s.n.length>1?.82:1.18)),'#141c36');
 }
 function sled(s){
-  const x=s.x,y=sy(s.y),k=(1+s.z/45)*SK,me=MINE.includes(s.i);
+  const x=s.x,y=sy(s.y),k=(1+s.z/45)*SZ,me=MINE.includes(s.i);
   if(y<TOP-30||y>VH+40) return;
   if(s.z>0){ctx.globalAlpha=.25;ctx.beginPath();ctx.ellipse(x+s.z*.35,y+s.z*.45,13,19,0,0,7);ctx.fillStyle='#2a3d6e';ctx.fill();ctx.globalAlpha=1}
   ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(-s.vx,Math.max(40,s.vy))*.6+s.rot);ctx.scale(k,k);
@@ -210,20 +226,21 @@ function draw(){
   // 썰매 (공중·나·선두가 위에)
   for(const s of [...ss].sort((a,b)=>a.z-b.z||MINE.includes(a.i)-MINE.includes(b.i)||(a.i===leader)-(b.i===leader))) sled(s);
   // 왼쪽 실시간 순위 (내 성씨 찾기)
-  if(state!=='done'){ctx.fillStyle='rgba(8,14,36,.5)';ctx.beginPath();ctx.roundRect(3,TOP+6,52,12*34+6,10);ctx.fill();
-    for(const s of ss){const y=TOP+10+s.ry*34,top1=Math.round(s.ry)===0&&state==='play',me=MINE.includes(s.i);
-      pill(6,y,46,30,top1?'#ffd166':me?'rgba(255,255,255,.9)':'rgba(255,255,255,.14)');
-      txt(Math.round(s.ry)+1+'',16,y+15.5,F(900,11),top1||me?'#141c36':'#cfe0ff');head(s,36,y+15,11)}}
+  if(state!=='done'){const SL=408/ss.length,hh=SL/2; // 12대 34px, 24대 17px 칸
+    ctx.fillStyle='rgba(8,14,36,.5)';ctx.beginPath();ctx.roundRect(3,TOP+6,52,ss.length*SL+6,10);ctx.fill();
+    for(const s of ss){const y=TOP+10+s.ry*SL,top1=Math.round(s.ry)===0&&state==='play',me=MINE.includes(s.i);
+      pill(6,y,46,SL-4,top1?'#ffd166':me?'rgba(255,255,255,.9)':'rgba(255,255,255,.14)');
+      txt(Math.round(s.ry)+1+'',16,y+hh-2+1.5,F(900,SL>20?11:8),top1||me?'#141c36':'#cfe0ff');head(s,36,y+hh-2+1,SL>20?11:7)}}
   // 위 헤더 (밤하늘 + 눈). 릴스는 여기 자막
   const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#081028');hg.addColorStop(1,'#1c2f66');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
   ctx.fillStyle='#2a4180';ctx.beginPath();ctx.moveTo(0,TOP);for(let x=0;x<=W;x+=30)ctx.lineTo(x,TOP-22-18*Math.abs(Math.sin(x*.021+1)));ctx.lineTo(W,TOP);ctx.fill();
   const fg=ctx.createLinearGradient(0,TOP,0,TOP+26);fg.addColorStop(0,'rgba(28,47,102,.55)');fg.addColorStop(1,'rgba(28,47,102,0)');ctx.fillStyle=fg;ctx.fillRect(0,TOP,W,26);
   for(const f of snow){const y=(f.y+vt*f.v)%VH,x=(f.x+Math.sin(vt+f.p)*8+W)%W;ctx.globalAlpha=y<TOP?.8:.5;circ(x,y,f.s,'#fff')}ctx.globalAlpha=1;
   if(!REEL){txt('🛷 성씨 눈썰매 레이스',CX-XL/2+20,40,F(900,20),'#fff');
-    const d=new Date(),me=ss[MINE[0]];txt(`${d.getMonth()+1}/${d.getDate()} 오늘 뽑은 12월 운 순위`,CX-XL/2+20,68,F(700,12),'#cfe0ff');
+    const d=new Date(),me=ss[MINE[0]];txt(`${d.getMonth()+1}/${d.getDate()} 오늘 뽑은 ${LBL} 순위`,CX-XL/2+20,68,F(700,12),'#cfe0ff');
     if(me&&state!=='done')txt(`내 ${me.n}씨 지금 ${Math.round(me.ry)+1}등`,CX-XL/2+20,130,F(900,18),'#ffd166','center',4)}
   // 제목 · 카운트다운 · 출발
-  if(state==='title'){ctx.fillStyle='rgba(8,14,36,.6)';ctx.fillRect(0,330,W,170);txt('12개 성씨 눈썰매',CX,378,F(800,18),'#bfe0ff','center',4);txt('12월 운 1등은?',CX,424,F(900,30),'#fff','center',6)}
+  if(state==='title'){ctx.fillStyle='rgba(8,14,36,.6)';ctx.fillRect(0,330,W,170);txt(ALL?'2탄 · 24성씨 총출동':N+'개 성씨 눈썰매',CX,378,F(800,18),'#bfe0ff','center',4);txt(LBL+' 1등은?',CX,424,F(900,30),'#fff','center',6)}
   if(state==='count'){const n=3-Math.floor(countT/(COUNT_S/3));txt(Math.max(1,n)+'',CX,420,F(900,110),'#fff','center',8)}
   if(state==='play'&&vt-goT<.6) txt('출발!',CX,420,F(900,60),'#ff5d73','center',8,'#fff');
   if(ts<1&&state==='play') txt('슬로모션',CX,TOP+30,F(900,18),'#ff5d73','center',4,'#fff');
@@ -235,15 +252,16 @@ function drawDone(){
   const pod=Math.min(1,doneT/PODIUM_S)<1, tab=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
   if(pod||tab<1){ // 시상대 1~3등
     ctx.globalAlpha=e*(1-tab);
-    txt('12월 운 순위',CX,TOP+40,F(900,18),'#ffd166','center',3);
+    txt(LBL+' 순위',CX,TOP+40,F(900,18),'#ffd166','center',3);
     [[1,CX-80,110,.8],[0,CX,150,1.4],[2,CX+80,80,.3]].forEach(([k,x,h,d])=>{const s=order[k],y0=VH-120,pop=Math.min(1,Math.max(0,(doneT-d)/.3));
       ctx.fillStyle=['#ffd166','#cfd8e8','#e0a96d'][k];ctx.fillRect(x-36,y0-h,72,h);txt(k+1+'등',x,y0-h+24,F(900,20),'#141c36');
       if(pop>0){head(s,x,y0-h-34-10*(1-pop),26*(.6+.4*pop));if(pop>=1)emo(LUCK[k][0],x+24,y0-h-58,18)}});
-    txt('들어온 순서 = 12월 운',CX,VH-90,F(800,14),'#cfe0ff');
+    txt('들어온 순서 = '+LBL,CX,VH-90,F(800,14),'#cfe0ff');
   }
-  if(tab>0){ // 전체 순위표 + 운 한 줄
-    ctx.globalAlpha=e*tab;
-    order.forEach((s,k)=>{const y=TOP+8+k*34,me=MINE.includes(s.i);
+  if(tab>0){ // 전체 순위표 + 운 한 줄 (12줄씩 한 장, 24대면 1~12등 → 13~24등. 게임은 계속 번갈아)
+    const pt=Math.max(0,doneT-PODIUM_S), pi=Math.floor(pt/PAGE_S), pg=REEL?Math.min(PAGES-1,pi):pi%PAGES, pf=PAGES>1&&pi>0&&(REEL?pi<PAGES:1)?Math.min(1,(pt-pi*PAGE_S)/.35):1;
+    ctx.globalAlpha=e*tab*pf;
+    order.slice(pg*PG,pg*PG+PG).forEach((s,j)=>{const k=pg*PG+j,y=TOP+8+j*34,me=MINE.includes(s.i);
       pill(6,y,W-12,30,me?'#fff':k===0?'#ffd166':'rgba(255,255,255,.1)');const ink=me||k===0?'#141c36':'#fff';
       txt(k+1+'',22,y+15.5,F(900,13),me||k===0?'#141c36':'#9fb1d9');head(s,46,y+15,11);
       txt(s.n+'씨',62,y+15.5,F(900,13),ink,'left');emo(LUCK[k][0],112,y+15,14);
@@ -269,16 +287,17 @@ function start(){
   mine=[...new Set([0,1,2,3].map(k=>clean($('m'+k).value)).filter(Boolean))];
   if(!mine.length){$('m0').focus();$('m0').placeholder='?';return}
   try{localStorage.setItem('sled-me',mine[0])}catch(e){}
-  const names=[...mine,...DEF.filter(n=>!mine.includes(n))].slice(0,12);
+  const names=[...mine,...DEF.filter(n=>!mine.includes(n))].slice(0,N);
   reset(hash(day+'|'+names.join(',')),names,mine.map((_,k)=>k));heard=0;form.style.display='none';tone(880,.08,.12);
 }
 // 결과 공유 링크 ?s=김,박&d=20261202 → 같은 날짜·성씨로 같은 판
 function share(){
-  const url=location.href.split('?')[0]+'?'+new URLSearchParams({s:mine.join(','),d:day}), m=ss[MINE[0]];
-  const text=m&&state==='done'?`성씨 눈썰매 레이스에서 ${m.n}씨 ${m.rank}등! 12월 운: ${LUCK[m.rank-1][0]} ${LUCK[m.rank-1][1]}\n너네 성씨는 몇 등이야?`:'성씨 눈썰매 레이스: 12월 운 1등 성씨는?';
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({s:mine.join(','),d:day,...(ALL?{set:'all'}:{})}), m=ss[MINE[0]];
+  const text=m&&state==='done'?`성씨 눈썰매 레이스에서 ${m.n}씨 ${m.rank}등! ${LBL}: ${LUCK[m.rank-1][0]} ${LUCK[m.rank-1][1]}\n너네 성씨는 몇 등이야?`:`성씨 눈썰매 레이스: ${LBL} 1등 성씨는?`;
   (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
 }
 if(!REEL){
+  if(ALL){document.querySelector('.form p').innerHTML='24개 성씨 썰매가 눈 언덕을 내려와요<br>들어온 순서 = <b>오늘 뽑은 2027 새해 운 순위</b>';document.title='성씨 눈썰매 레이스 2탄 · 24성씨 총출동';}
   const q=new URLSearchParams(location.search), sent=(q.get('s')||'').split(',').map(clean).filter(Boolean).slice(0,4);
   if(sent.length){sent.forEach((n,k)=>$('m'+k).value=n);if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');$('banner').hidden=false}
   else try{$('m0').value=localStorage.getItem('sled-me')||''}catch(e){}
@@ -299,7 +318,7 @@ if(REEL){
   const FDT=1/30;
   const simulate=(sd,slow)=>{reset(sd);slowWin=slow;while(!(state==='done'&&doneT>=HOLD_S)&&vt<120)advance(FDT);
     const win=EV.find(e=>e.type==='win'),go=EV.find(e=>e.type==='go');
-    if(win){const ranks=ss.map(s=>s.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~12가 아님')}
+    if(win){const ranks=ss.map(s=>s.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~N이 아님')}
     const leads=EV.filter(e=>e.type==='lead').length, f2=fins[1]?fins[1].fin-fins[0].fin:9;
     const kib=[0,1,2].map(i=>ss[i].led+ss[i].last), late=EV.filter(e=>e.type==='lead'&&win&&e.t>win.t-4).length;
     return {sd,dur:vt,ev:EV,winT:win?.t,simWin:winSim,play:win?win.t-go.t:99,leads,gap:f2,kib,late,winner:winner&&winner.n,crashes:EV.filter(e=>e.type==='crash').length};};
@@ -312,7 +331,7 @@ if(REEL){
   }
   const sw=[best.simWin-1,best.simWin+.1], r=simulate(best.sd,sw);
   window.PICK={sd:best.sd,win:r.winner,play:+best.play.toFixed(1),leads:best.leads,gap:+best.gap.toFixed(2),kib:best.kib,crashes:best.crashes,score:+best.score.toFixed(2)}; window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev;
-  window.ORDER=[...ss].sort((a,b)=>a.rank-b.rank).map(s=>s.n);
+  window.NAMES=DEF; window.HOLD=HOLD_S; window.ORDER=[...ss].sort((a,b)=>a.rank-b.rank).map(s=>s.n);
   reset(best.sd); slowWin=sw;
   let shown=-1;
   window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
