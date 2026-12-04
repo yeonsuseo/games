@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>형제 서열 플링코 · 2027 우리 집 역할은?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 식구마다 공 하나씩 핀 판에 떨어뜨려, 들어간 칸(뚜껑으로 가림) = 2027 우리 집 역할 */
+:root{--bg:#140c2e;--panel:#241a4d;--line:#3d2f78;--ink:#f6f3ff;--muted:#b3a8d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(16,9,38,.94);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:26px;font-weight:900}
+.form p{margin:0;color:#e2dcff;font-size:13px;font-weight:700;line-height:1.5}
+.form .lbl{font-size:13px;font-weight:900;color:var(--gold);margin-top:6px}
+.form .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;max-width:300px}
+.form input{width:88px;height:48px;box-sizing:border-box;text-align:center;font:inherit;font-weight:900;font-size:18px;border-radius:14px;border:2px solid var(--line);background:#1c1240;color:#fff}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="형제 서열 플링코 화면. 식구마다 공이 핀 판을 튀며 떨어지고, 들어간 칸이 2027년 우리 집 역할이에요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden>식구가 보낸 결과예요! 시작하면 같은 판이 나와요</div>
+  <h1>🎱 형제 서열 플링코</h1>
+  <p>식구마다 공 하나씩 떨어뜨려요<br>들어간 칸 = <b>2027년 우리 집 역할</b></p>
+  <div class="lbl">우리 집 식구 (2~5명)</div>
+  <div class="row">
+    <input id="n0" maxlength="4" value="첫째" aria-label="식구 1" autocomplete="off"><input id="n1" maxlength="4" value="둘째" aria-label="식구 2" autocomplete="off"><input id="n2" maxlength="4" value="막내" aria-label="식구 3" autocomplete="off">
+    <input id="n3" maxlength="4" placeholder="+" aria-label="식구 4" autocomplete="off"><input id="n4" maxlength="4" placeholder="+" aria-label="식구 5" autocomplete="off">
+  </div>
+  <div class="note">이름으로 바꿔도 돼요 (민지·나·오빠…)<br>외동이면 나·엄마·아빠처럼!</div>
+  <button class="primary" id="go">공 떨어뜨리기 🎱</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">식구 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, sibling.js가 window.REEL을 넣음): 전부 자동, 시드 고정, frame(t)로 1/30초씩 앞으로만 진행.
+// 물리는 1/120초 고정 스텝이고 공을 놓는 시각도 물리 시간 기준이라, 같은 시드면 화면 속도와 상관없이 같은 판이 나온다.
+// 게임 시드 = 날짜 + 식구 이름 (같은 날 같은 이름이면 같은 판).
+const REEL=!!window.REEL;
+const W=360,VH=640,S=3,DT=1/120,TOP=210,CX=W/2,BR=16,PR=4,G=720,VMAX=430;
+const X0=4,BW=44,NB=8,BIN_TOP=534,FLOOR=600,ROW0=262,RH=34,ROWS=9,READY=.5,GAP=.8,REV_S=1.7,HOLD_S=4.5;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const DEF=['첫째','둘째','막내','외동'];
+const COLS=['#ff595e','#ffca3a','#8ac926','#1e96fc','#c77dff'];
+// 8칸 전부 좋은 역할 (성씨 레이스 댓글: 낮은 등수가 찜찜하다는 반응 → 꼴찌 없이 '배정'만)
+const ROLES=[['💰','세뱃돈 받는 쪽','나이 상관없이 받기만'],['🍽️','명절 설거지 면제권','2027 설·추석 둘 다'],['🍗','치킨 다리 2개 확정','시키면 다리는 내 거'],
+  ['🛋️','거실 소파 상석','제일 좋은 자리 내 자리'],['👑','집안 서열 1위 등극','2027 한 해 동안'],['🎁','효도 MVP','부모님 칭찬 독차지'],
+  ['📺','리모컨 주인','채널 결정권 확보'],['🧧','깜짝 용돈 보너스','생각지도 못한 용돈']];
+console.assert(ROLES.length===NB,'칸 수와 역할 수가 안 맞음');
+// 핀: 짝수 줄은 칸 경계 위(마지막 줄 = 칸막이 꼭대기), 홀수 줄은 칸 가운데 위. 벽에 붙은 핀은 빼서 공이 끼지 않게
+const PEGS=[]; for(let r=0;r<ROWS;r++){const y=ROW0+r*RH;
+  if(r%2===0)for(let k=1;k<NB;k++)PEGS.push({x:X0+BW*k,y,f:0}); else for(let k=1;k<NB-1;k++)PEGS.push({x:X0+BW/2+BW*k,y,f:0})}
+console.assert(BIN_TOP===ROW0+(ROWS-1)*RH,'마지막 핀 줄이 칸막이 꼭대기가 아님');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(물리 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const binOf=x=>clamp(Math.floor((x-X0)/BW),0,NB-1);
+// 받침: 첫째는/막내는/외동은
+const eun=n=>{const c=n.charCodeAt(n.length-1);return n+(c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28?'은':'는')};
+
+let balls, NM, PERM, simT, vt, acc, state, EV, allT, revK, revT, doneT, lid, parts, stars;
+const ev=(type,extra={})=>EV.push({type,t:+vt.toFixed(3),...extra});
+function reset(sd,names=DEF){
+  seed=sd; vseed=sd%2147483646+1; NM=names;
+  PERM=[...Array(NB).keys()]; for(let i=NB-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[PERM[i],PERM[j]]=[PERM[j],PERM[i]]} // 칸 k = ROLES[PERM[k]]
+  balls=names.map((n,i)=>({i,n,x:CX+(i-(names.length-1)/2)*36,y:228,vx:0,vy:0,on:false,land:-1,settle:0,stuck:0,col:-1,enter:-1,lastPeg:-1,trail:[]}));
+  for(const p of PEGS)p.f=0;
+  simT=0; vt=0; acc=0; state='play'; EV=[]; allT=0; revK=-1; revT=0; doneT=0; lid=Array(NB).fill(0); parts=[];
+  stars=Array.from({length:40},()=>({x:vr()*W,y:vr()*(TOP-30),s:.5+vr()*1.3,p:vr()*7}));
+}
+function burst(x,y,c,n,sp){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.3+vr()*.4,r:1+vr()*1.6})}}
+function step(){
+  simT+=DT;
+  for(const b of balls){
+    if(!b.on){if(simT>=READY+b.i*GAP){b.on=true;b.x+=(rnd()-.5)*10;b.vx=(rnd()-.5)*24;ev('drop',{i:b.i})}continue}
+    b.vy+=G*DT; const sp=Math.hypot(b.vx,b.vy); if(sp>VMAX){b.vx*=VMAX/sp;b.vy*=VMAX/sp}
+    const py=b.y; b.x+=b.vx*DT; b.y+=b.vy*DT;
+    for(const p of PEGS){const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);if(d>=BR+PR||d===0)continue;
+      const nx=dx/d,ny=dy/d,vn=b.vx*nx+b.vy*ny; b.x=p.x+nx*(BR+PR); b.y=p.y+ny*(BR+PR);
+      if(vn<0){b.vx-=1.45*vn*nx;b.vy-=1.45*vn*ny;b.vx+=(rnd()-.5)*28;
+        if(-vn>50){p.f=1;if(simT-b.lastPeg>.07){b.lastPeg=simT;ev('peg',{i:b.i,v:Math.round(-vn)})}}}}
+    if(b.x<X0+BR){b.x=X0+BR;b.vx=Math.abs(b.vx)*.5} if(b.x>W-X0-BR){b.x=W-X0-BR;b.vx=-Math.abs(b.vx)*.5}
+    if(b.y>BIN_TOP)for(let k=1;k<NB;k++){const xd=X0+BW*k,dx=b.x-xd;if(Math.abs(dx)<BR+1.5){const s=dx<0?-1:1;b.x=xd+s*(BR+1.5);if(b.vx*s<0)b.vx=-b.vx*.4}}
+    if(b.y>FLOOR-BR){b.y=FLOOR-BR;if(b.vy>0)b.vy=-b.vy*.3;b.vx*=.9}
+    // 판정: 마지막에서 두 번째 줄을 지날 때 위에 있던 칸 vs 실제 들어간 칸 → 다르면 막판에 옆 칸으로 튄 것
+    if(py<BIN_TOP-RH&&b.y>=BIN_TOP-RH)b.col=binOf(b.x);
+    if(b.enter<0&&py<BIN_TOP+BR&&b.y>=BIN_TOP+BR){b.enter=binOf(b.x);if(b.col>=0&&b.enter!==b.col)ev('flip',{i:b.i,from:b.col,to:b.enter})}
+    const slow=Math.hypot(b.vx,b.vy)<22;
+    if(b.land<0){
+      if(slow&&b.y>BIN_TOP-BR){b.settle+=DT;if(b.settle>.25){b.land=binOf(b.x);ev('land',{i:b.i,bin:b.land});burst(b.x,b.y,COLS[b.i],14,70)}}else b.settle=0;
+      // 핀 위에 딱 멈추면 살짝 밀어줌
+      if(slow&&b.y<BIN_TOP-BR){b.stuck+=DT;if(b.stuck>.4){b.stuck=0;b.vx=(rnd()<.5?-1:1)*50;b.vy=-30}}else b.stuck=0;
+    }
+  }
+  // 공끼리 부딪힘
+  for(let a=0;a<balls.length;a++)for(let c=a+1;c<balls.length;c++){
+    const p=balls[a],q=balls[c]; if(!p.on||!q.on) continue;
+    const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy); if(d>=BR*2||d===0) continue;
+    const nx=dx/d,ny=dy/d,o=(BR*2-d)/2; p.x-=nx*o;p.y-=ny*o;q.x+=nx*o;q.y+=ny*o;
+    const vn=(q.vx-p.vx)*nx+(q.vy-p.vy)*ny; if(vn<0){const j=-.8*vn;p.vx-=j*nx;p.vy-=j*ny;q.vx+=j*nx;q.vy+=j*ny}
+  }
+  if(!allT&&balls.every(b=>b.land>=0)){allT=simT;ev('allin')}
+}
+
+function advance(dt){
+  if(state==='play'||state==='reveal'||state==='done'){acc+=dt;while(acc>=DT-1e-9){acc-=DT;step()}}
+  if(state==='play'&&allT&&simT-allT>.7){state='reveal';revK=0;revT=0;ev('reveal',{i:0,bin:balls[0].land})}
+  else if(state==='reveal'){revT+=dt;if(revT>=REV_S){revK++;revT=0;if(revK>=balls.length){state='done';doneT=0;ev('done')}else ev('reveal',{i:revK,bin:balls[revK].land})}}
+  else if(state==='done')doneT+=dt;
+  if(state==='reveal'){const b=balls[revK].land;lid[b]=Math.min(1,lid[b]+dt/.35)}
+  for(const p of PEGS)p.f=Math.max(0,p.f-dt*4);
+  for(const b of balls)if(b.on&&b.land<0){b.trail.push([b.x,b.y]);if(b.trail.length>7)b.trail.shift()}else b.trail.length=0;
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.94;p.vy*=.94}
+  parts=parts.filter(p=>p.life<p.max);
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(16,9,38,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rrect(x,y,w,h,r,c){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+// 공 = 색 테두리 + 흰 속 + 이름 (순위표·카드에서도 같은 모양)
+function ball(b,x,y,r){
+  circ(x+r*.12,y+r*.18,r,'rgba(0,0,0,.28)');circ(x,y,r,COLS[b.i]);circ(x,y,r*.76,'#fff');
+  ctx.beginPath();ctx.arc(x-r*.35,y-r*.4,r*.3,0,7);ctx.fillStyle='rgba(255,255,255,.55)';ctx.fill();
+  txt(b.n,x,y+r*.05,F(900,r*(b.n.length>2?.5:b.n.length>1?.68:.95)),'#1a1238');
+}
+function role(bin){return ROLES[PERM[bin]]}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  // 판
+  const g=ctx.createLinearGradient(0,TOP,0,VH);g.addColorStop(0,'#2b1b63');g.addColorStop(1,'#170f3a');ctx.fillStyle=g;ctx.fillRect(0,TOP,W,VH-TOP);
+  ctx.fillStyle='rgba(255,255,255,.04)';for(let k=0;k<NB;k+=2)ctx.fillRect(X0+BW*k,BIN_TOP,BW,FLOOR-BIN_TOP);
+  // 칸막이 + 바닥
+  ctx.fillStyle='#ffd166';for(let k=0;k<=NB;k++)ctx.fillRect(X0+BW*k-1.5,BIN_TOP,3,FLOOR-BIN_TOP);ctx.fillRect(X0,FLOOR,W-2*X0,3);
+  // 뚜껑(칸 아래 이름표): 닫힘 = 빨간 복주머니색 '?', 열림 = 역할 이모지
+  for(let k=0;k<NB;k++){const x=X0+BW*k+2,y=FLOOR+5,w=BW-4,h=31,o=lid[k],cur=state==='reveal'&&balls[revK].land===k;
+    if(cur){ctx.shadowColor='#ffd166';ctx.shadowBlur=14}
+    if(o<.5){const sc=1-o*2;rrect(x,y+h/2*(1-sc),w,h*sc,7,'#e63946');ctx.shadowBlur=0;if(sc>.3)txt('?',x+w/2,y+h/2+1,F(900,18*sc),'#ffd166')}
+    else{const sc=(o-.5)*2;rrect(x,y+h/2*(1-sc),w,h*sc,7,'#fff4d6');ctx.shadowBlur=0;if(sc>.3)emo(role(k)[0],x+w/2,y+h/2,20*sc)}
+    ctx.shadowBlur=0}
+  // 핀
+  for(const p of PEGS){if(p.f>0)circ(p.x,p.y,PR+5*p.f,`rgba(255,209,102,${.35*p.f})`);circ(p.x,p.y,PR,'#ffd166');circ(p.x-1,p.y-1,1.3,'#fff6d8')}
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  // 공 (꼬리 → 공)
+  for(const b of balls){b.trail.forEach(([x,y],k)=>{ctx.globalAlpha=.06*(k+1);circ(x,y,BR*(.5+k*.06),COLS[b.i])});ctx.globalAlpha=1}
+  for(const b of balls){const hi=state==='reveal'&&revK===b.i;if(hi){circ(b.x,b.y,BR+6+2*Math.sin(vt*12),'rgba(255,209,102,.55)')}ball(b,b.x,b.y,BR)}
+  // 위 헤더 (밤하늘). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#0d0726');hg.addColorStop(1,'#2b1b63');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  for(const s of stars){ctx.globalAlpha=.4+.4*Math.sin(vt*2+s.p);circ(s.x,s.y,s.s,'#fff')}ctx.globalAlpha=1;
+  if(!REEL){txt('🎱 형제 서열 플링코',CX,44,F(900,22),'#fff');const d=new Date();txt(`${d.getMonth()+1}/${d.getDate()} 오늘 뽑은 2027 우리 집 역할`,CX,74,F(700,12),'#d9d0ff');
+    if(state==='play')txt(allT?'뚜껑 열기… 두구두구':'공 떨어지는 중…',CX,140,F(900,18),'#ffd166','center',4);
+    if(state==='reveal')txt(eun(balls[revK].n)+'?',CX,140,F(900,22),'#ffd166','center',4);
+    if(state==='done')txt('화면을 누르면 결과 공유',CX,140,F(800,14),'#ffd166','center',3)}
+  if(state==='reveal'&&revT>.3)card(balls[revK],Math.min(1,(revT-.3)/.3));
+  if(state==='done')summary(Math.min(1,doneT/.4));
+}
+// 공개 카드: 공 → 역할
+function card(b,t){
+  const e=1+2.2*Math.pow(t-1,3)+1.2*Math.pow(t-1,2),r=role(b.land); // easeOutBack
+  ctx.save();ctx.translate(CX,392);ctx.scale(e,e);ctx.globalAlpha=Math.min(1,t*2);
+  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=18;rrect(-160,-82,320,164,22,'#fffaf0');ctx.shadowBlur=0;
+  rrect(-160,-82,320,8,4,COLS[b.i]);
+  ball(b,-112,-26,30);emo(r[0],-38,-26,44);
+  txt(eun(b.n),20,-46,F(800,16),'#6b5fa8','left');txt('2027 우리 집 역할',20,-20,F(700,12),'#9a90c9','left');
+  txt(r[1],0,30,F(900,r[1].length>8?24:28),'#1a1238');txt(r[2],0,60,F(700,13),'#6b5fa8');
+  ctx.restore();
+}
+// 정리 카드: 전원 결과 (저장할 거리)
+function summary(t){
+  ctx.globalAlpha=t;ctx.fillStyle='rgba(16,9,38,.9)';ctx.fillRect(0,TOP,W,VH-TOP);
+  const n=balls.length,rh=Math.min(66,330/n),y0=TOP+70+(330-rh*n)/2;
+  txt('2027 우리 집 역할',CX,TOP+38,F(900,22),'#ffd166');
+  balls.forEach((b,k)=>{const y=y0+k*rh,r=role(b.land);
+    rrect(14,y,W-28,rh-8,14,'rgba(255,255,255,.1)');ball(b,42,y+(rh-8)/2,19);emo(r[0],88,y+(rh-8)/2,26);
+    txt(r[1],110,y+(rh-8)/2-8,F(900,18),'#fff','left');txt(r[2],110,y+(rh-8)/2+13,F(700,12),'#cfc6f5','left')});
+  txt('같은 칸이면 둘이 같이! 꼴찌 칸은 없어요',CX,VH-30,F(700,12),'#b3a8d9');
+  ctx.globalAlpha=1;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='peg')tone(900+e.i*140,.025,.06,'sine');if(e.type==='drop')tone(520,.06,.12);if(e.type==='land')tone(300,.08,.2,'square',150);
+  if(e.type==='flip')tone(400,.07,.3,'sawtooth',900);if(e.type==='reveal')[523,784].forEach((f,i)=>setTimeout(()=>tone(f,.09,.25),300+i*110));
+  if(e.type==='done')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.09,.3),i*120))}}
+const $=id=>document.getElementById(id), form=$('form');
+const clean=v=>v.replace(/\s/g,'').replace(/[^가-힣A-Za-z0-9]/g,'').slice(0,3);
+const today=()=>{const d=new Date();return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`};
+let names=[], day=today();
+function start(){
+  names=[...new Set([0,1,2,3,4].map(k=>clean($('n'+k).value)).filter(Boolean))];
+  if(names.length<2){const e=[0,1].map(k=>$('n'+k)).find(e=>!clean(e.value));(e||$('n1')).focus();(e||$('n1')).placeholder='이름';return}
+  reset(hash(day+'|'+names.join(',')),names);heard=0;form.style.display='none';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?n=민지,나&d=20261204 → 같은 날짜·이름으로 같은 판
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({n:names.join(','),d:day});
+  const text=state==='done'?'🎱 2027 우리 집 역할\n'+balls.map(b=>`${b.n} = ${role(b.land)[0]} ${role(b.land)[1]}`).join('\n')+'\n우리 집도 떨어뜨려 봐!':'🎱 형제 서열 플링코: 2027 우리 집 역할은?';
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=(q.get('n')||'').split(',').map(clean).filter(Boolean).slice(0,5);
+  if(sent.length>=2){[0,1,2,3,4].forEach(k=>$('n'+k).value=sent[k]||'');if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');$('banner').hidden=false}
+  $('go').onclick=start;
+  form.addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  $('again').onclick=()=>{form.style.display='flex';day=today();$('banner').hidden=true};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done')share()});
+  reset(hash(day),DEF); state='idle'; // 입력 화면 뒤에는 위에 매달린 공만
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(form.style.display==='none')advance(dt);else vt+=dt;sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 미리 돌려서 재밌는 판 고르기 ---------- */
+if(REEL){
+  const FDT=1/30;
+  const simulate=sd=>{reset(sd);while(!(state==='done'&&doneT>=HOLD_S)&&vt<60)advance(FDT);
+    const bins=balls.map(b=>b.land),flips=EV.filter(e=>e.type==='flip'),lands=EV.filter(e=>e.type==='land');
+    return {sd,dur:vt,ev:EV,ok:state==='done',bins,flips,fall:lands.length?lands[lands.length-1].t-READY:99,distinct:new Set(bins).size===bins.length,spread:Math.max(...bins)-Math.min(...bins),only:ROLES[PERM[bins[3]]][1]};};
+  let best=null;
+  for(let sd=1;sd<=200;sd++){
+    const r=simulate(sd); if(!r.ok||!r.distinct) continue;
+    // 넷 다 다른 칸 · 막판에 옆 칸으로 튀는 공(막내·외동이면 더 좋음) · 낙하 약 6초 · 칸이 넓게 퍼짐 · 외동이 '서열 1위'면 웃김
+    const score=(r.flips.length?0:4)+(r.flips.some(f=>f.i>=2)?0:1)+Math.abs(r.fall-6)*.5+Math.max(0,4-r.spread)+(r.only==='집안 서열 1위 등극'?0:.6);
+    if(!best||score<best.score) best={...r,score};
+  }
+  const r=simulate(best.sd);
+  window.PICK={sd:best.sd,bins:r.bins,flips:r.flips.map(f=>f.i),fall:+r.fall.toFixed(1),score:+best.score.toFixed(2)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev; window.NAMES=DEF;
+  window.ROLE_OF=balls.map(b=>role(b.land)[1]);
+  reset(best.sd);
+  let shown=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
