@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>크리스마스 솔로탈출 확률 · 태어난 달 캡슐 뽑기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 뽑기 기계 안 1월생~12월생 캡슐 12개, 뽑으면 크리스마스 솔로탈출 확률 */
+:root{--bg:#0f1a2e;--panel:#1d2c4a;--line:#34507e;--ink:#f3f7ff;--muted:#a9bbdc;--gold:#ffd166;--accent:#e63946;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;text-align:center;
+  background:rgba(10,18,36,.94);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;font-weight:900}
+.form p{margin:0;color:#dfe8ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .lbl{font-size:13px;font-weight:900;color:var(--gold);margin-top:8px}
+.form .row{display:flex;gap:8px;justify-content:center}
+.form input,.form select{height:46px;box-sizing:border-box;text-align:center;font:inherit;font-weight:900;font-size:17px;border-radius:14px;border:2px solid var(--line);background:#16233f;color:#fff}
+.form input{width:120px}.form select{width:100px}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="크리스마스 솔로탈출 확률 뽑기 화면. 뽑기 기계에서 태어난 달 캡슐이 나와 열리면 확률이 보여요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden>친구가 보낸 결과예요! 같은 결과가 나와요</div>
+  <h1>🎁 크리스마스 솔로탈출 확률</h1>
+  <p>뽑기 기계에서 <b>내 생일 달 캡슐</b>을 뽑아요<br>열면 올해 크리스마스 솔로탈출 확률!</p>
+  <div class="lbl">나</div>
+  <div class="row"><input id="n0" maxlength="6" placeholder="이름" aria-label="내 이름" autocomplete="off"><select id="m0" aria-label="내가 태어난 달"></select></div>
+  <div class="lbl">썸·애인·친구 (선택)</div>
+  <div class="row"><input id="n1" maxlength="6" placeholder="이름" aria-label="같이 볼 사람 이름" autocomplete="off"><select id="m1" aria-label="같이 볼 사람이 태어난 달"></select></div>
+  <div class="note">둘 다 넣으면 <b>둘의 크리스마스 데이트 운</b>도 나와요<br>같은 날 같은 이름이면 같은 결과</div>
+  <button class="primary" id="go">캡슐 뽑기 🎰</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">다시 뽑기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, xmas.js가 window.REEL을 넣음): 12달을 낮은 확률부터 하나씩 뽑고 1등은 마지막. frame(t)로 1/30초씩 앞으로만 진행.
+// 12달 확률 표 = 날짜 시드(그날 모두 같은 표, 릴스 표 = 올린 날 웹 표). 내 확률 = 내 달 확률 ± 이름 (같은 날 같은 이름이면 같은 결과).
+const REEL=!!window.REEL;
+const W=360,VH=640,S=3,DT=1/120,TOP=210,CX=W/2,DX=180,DY=392,DR=96,CR=17,G=700;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const COLS=['#ff595e','#ff924c','#ffca3a','#c5ca30','#8ac926','#36949d','#1982c4','#4267ac','#6a4c93','#b5179e','#f72585','#e63946'];
+// 순위별 한 줄 (0 = 1등). 꼴찌도 웃기고 좋게 (성씨 레이스 댓글: 낮은 등수가 찜찜하다는 반응)
+const LINES=[['💘','이브에 고백 받을 확률 최고'],['🎄','트리 앞에서 같이 사진 찍을 사람 등장'],['💌','12월 안에 먼저 연락 옴'],['☕','커피 한 잔이 데이트로 바뀜'],
+  ['🧣','목도리 빌려줄 일이 생김'],['🎁','선물 교환에서 운명 등장'],['🥂','송년회에서 눈 마주친 그 사람'],['📱','연락처 하나 새로 저장'],
+  ['⛄','눈 오는 날 산책 메이트 생김'],['🍿','크리스마스 영화 같이 볼 사람 생김'],['🍗','치킨이랑 보내도 행복한 크리스마스'],['🎅','대신 산타가 직접 소개팅 주선']];
+const LADDER=[95,88,82,76,70,64,57,50,43,36,28,15];
+console.assert(LINES.length===12&&LADDER.length===12);
+
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+const mk=sd=>()=>{sd|=0;sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림·물리용 난수
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const today=()=>{const d=new Date();return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`};
+// 그날의 12달 표: PCT[m] = 확률, RANK[m] = 순위(0 = 1등). 사다리 값 ±2라 순서가 안 바뀜
+function table(day){const r=mk(hash('xmas|'+day)),p=[...Array(12).keys()];
+  for(let i=11;i>0;i--){const j=Math.floor(r()*(i+1));[p[i],p[j]]=[p[j],p[i]]}
+  const PCT=[],RANK=[];p.forEach((m,k)=>{RANK[m]=k;PCT[m]=LADDER[k]+Math.floor(r()*5)-2});return {PCT,RANK}}
+{const t=table('20261205');console.assert(new Set(t.PCT).size===12&&t.RANK.every((k,m)=>t.PCT[m]<=LADDER[k]+2&&t.PCT[m]>=LADDER[k]-2),'표 이상')}
+const personal=(day,name,m,PCT)=>clamp(PCT[m]+hash(day+'|'+name)%9-4,3,99);
+const pairPct=(day,a,b,pa,pb)=>clamp(Math.round((pa+pb)/2)+hash(day+'|'+[a,b].sort().join('|'))%21-6,5,99);
+const PAIRL=p=>p>=80?['🎄','이브 데이트 확정각']:p>=60?['💞','조금만 용기 내면 성공']:p>=40?['💬','단톡방에서 먼저 말 걸기']:['🤝','친구로 시작해도 충분해'];
+
+let caps, T, vt, acc, stir, handle, EV, plan, cur, shown, cellPop, parts, flakes, shake, doneT, head;
+const ev=(type,extra={})=>EV.push({type,t:+vt.toFixed(3),...extra});
+function reset(day,steps){
+  T=table(day); vseed=hash(day)%2147483646+1;
+  caps=[...Array(12).keys()].map(m=>({m,x:DX-60+(m%5)*30+vr()*4,y:DY+20+Math.floor(m/5)*-32,vx:0,vy:0,a:vr()*6,in:true}));
+  vt=0;acc=0;stir=0;handle=0;EV=[];plan=steps;cur=null;shown=new Set();cellPop=Array(12).fill(-9);parts=[];shake=0;doneT=-1;head='';
+  flakes=Array.from({length:46},()=>({x:vr()*W,y:vr()*VH,s:.8+vr()*1.8,v:12+vr()*22,p:vr()*7}));
+}
+function burst(x,y,c,n,sp,heart){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.3,c,life:0,max:.5+vr()*.7,r:1.2+vr()*2,heart})}}
+function physics(){
+  const R=DR-CR-2;
+  for(const c of caps){if(!c.in)continue;
+    c.vy+=G*DT;
+    if(stir>0){const dx=c.x-DX,dy=c.y-DY,d=Math.hypot(dx,dy)||1;c.vx+=-dy/d*520*stir*DT;c.vy+=dx/d*520*stir*DT;
+      if(c.y>DY+20&&vr()<.035*stir){c.vy=-(260+vr()*240)*stir;c.vx+=(vr()-.5)*220}}
+    c.vx*=.998;c.vy*=.998;c.x+=c.vx*DT;c.y+=c.vy*DT;c.a+=c.vx*DT/CR;
+    const dx=c.x-DX,dy=c.y-DY,d=Math.hypot(dx,dy);
+    if(d>R){const nx=dx/d,ny=dy/d;c.x=DX+nx*R;c.y=DY+ny*R;const vn=c.vx*nx+c.vy*ny;if(vn>0){c.vx-=1.55*vn*nx;c.vy-=1.55*vn*ny;c.vx*=.96}}
+  }
+  for(let i=0;i<12;i++)for(let j=i+1;j<12;j++){const p=caps[i],q=caps[j];if(!p.in||!q.in)continue;
+    const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);if(d>=CR*2||d===0)continue;
+    const nx=dx/d,ny=dy/d,o=(CR*2-d)/2;p.x-=nx*o;p.y-=ny*o;q.x+=nx*o;q.y+=ny*o;
+    const vn=(q.vx-p.vx)*nx+(q.vy-p.vy)*ny;if(vn<0){const k=-.85*vn;p.vx-=k*nx;p.vy-=k*ny;q.vx+=k*nx;q.vy+=k*ny}}
+}
+// 단계: {t, type:'stir'|'reveal'|'pair'|'done', ...}. 시간이 되면 시작
+function advance(dt){
+  while(plan.length&&plan[0].t<=vt+1e-6){const s=plan.shift();
+    if(s.type==='stir'){stir=s.amp;if(s.drum)cur=null;if(s.d)ev('stir',{d:s.d,drum:s.drum})}
+    else if(s.type==='reveal'||s.type==='pair'){const fromIn=s.type==='reveal'&&caps[s.m].in;cur={...s,t0:vt,fromIn};ev(s.type,{m:s.m,rank:s.rank,d:s.d,fromIn});
+      if(s.type==='reveal'){caps[s.m].in=false;shake=.25}}
+    else if(s.type==='done'){cur=null;doneT=0;ev('done')}}
+  acc+=dt;while(acc>=DT-1e-9){acc-=DT;physics()}
+  handle+=stir*dt*9;
+  if(cur){
+    if(cur.type==='reveal'){if(!cur.opened&&vt-cur.t0>=ph(cur)*2){cur.opened=true;ev('open',{m:cur.m,rank:cur.rank});burst(CX,400,COLS[cur.m],cur.rank===0?60:22,cur.rank===0?220:120,cur.rank===0);
+        if(cur.cell){shown.add(cur.m);cellPop[cur.m]=vt}}}
+    else if(!cur.opened&&vt-cur.t0>=.3){cur.opened=true;ev('open',{pair:1});burst(CX,400,'#ff5d8f',40,180,true)}}
+  if(doneT>=0)doneT+=dt;
+  shake=Math.max(0,shake-dt);
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.95;p.vy=p.vy*.95+60*dt}
+  parts=parts.filter(p=>p.life<p.max);
+  for(const f of flakes){f.y+=f.v*dt;if(f.y>VH)f.y=-4}
+  vt+=dt;
+}
+const ph=c=>.22*Math.min(1,c.d/1.5); // 단계 하나 길이: 빨려 내려감 → 슝 나옴 → 열림
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(10,18,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rrect(x,y,w,h,r,c){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+function heart(x,y,s,c){ctx.save();ctx.translate(x,y);ctx.scale(s/16,s/16);ctx.beginPath();ctx.moveTo(0,5);ctx.bezierCurveTo(-14,-4,-6,-14,0,-6);ctx.bezierCurveTo(6,-14,14,-4,0,5);ctx.fillStyle=c;ctx.fill();ctx.restore()}
+const easeBack=t=>1+2.2*Math.pow(t-1,3)+1.2*Math.pow(t-1,2);
+// 캡슐: 위 반쪽 = 달 색, 아래 반쪽 = 반투명 흰색, 가운데 'N월'. open 0~1이면 위아래로 벌어짐
+function capsule(m,x,y,r,a=0,open=0){
+  ctx.save();ctx.translate(x,y);ctx.rotate(a*.25);
+  const gap=open*r*1.6;
+  ctx.globalAlpha=1-open*.8;
+  ctx.beginPath();ctx.arc(0,gap*.2,r,0,Math.PI);ctx.translate(0,gap);ctx.fillStyle='rgba(240,248,255,.92)';ctx.fill();ctx.translate(0,-gap);
+  ctx.beginPath();ctx.arc(0,-gap,r,Math.PI,0);ctx.fillStyle=COLS[m];ctx.fill();
+  ctx.beginPath();ctx.arc(-r*.38,-gap-r*.45,r*.22,0,7);ctx.fillStyle='rgba(255,255,255,.5)';ctx.fill();
+  ctx.globalAlpha=1;
+  if(open<.1&&r>=12){ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(-r,-1,r*2,2);ctx.rotate(-a*.25);txt(`${m+1}월`,0,1,F(900,r*.72),'#16213a','center',3,'rgba(255,255,255,.95)')}
+  ctx.restore();
+}
+function machine(){
+  const sx=shake>0?Math.sin(vt*90)*2.5*shake/.25:0;ctx.save();ctx.translate(sx,0);
+  // 몸통
+  rrect(78,474,204,122,18,'#c1121f');rrect(78,474,204,10,5,'#ffd166');rrect(78,586,204,10,5,'#ffd166');
+  ctx.fillStyle='rgba(255,255,255,.08)';for(let k=0;k<6;k++)ctx.fillRect(92+k*34,486,12,98);
+  // 손잡이
+  ctx.save();ctx.translate(132,535);circ(0,0,25,'#f1f1f1');circ(0,0,20,'#dcdcdc');ctx.rotate(handle);rrect(-25,-6,50,12,6,'#b0b0b0');circ(19,0,6,'#ffd166');ctx.restore();
+  // 나오는 구멍
+  rrect(212,520,52,44,12,'#3a0a10');rrect(216,524,44,36,10,'#1b0508');
+  txt('솔로탈출',236,580,F(900,9.5),'#ffd166');
+  // 유리 돔 받침 + 돔
+  rrect(96,462,168,18,9,'#8d0b17');
+  const g=ctx.createRadialGradient(DX-30,DY-40,10,DX,DY,DR);g.addColorStop(0,'rgba(220,240,255,.22)');g.addColorStop(1,'rgba(120,170,230,.16)');
+  circ(DX,DY,DR,g);
+  ctx.restore();
+}
+function domeTop(){
+  const sx=shake>0?Math.sin(vt*90)*2.5*shake/.25:0;ctx.save();ctx.translate(sx,0);
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(235,245,255,.75)';ctx.beginPath();ctx.arc(DX,DY,DR,0,7);ctx.stroke();
+  ctx.lineWidth=5;ctx.strokeStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.arc(DX,DY,DR-12,Math.PI*1.12,Math.PI*1.42);ctx.stroke();
+  // 뚜껑 + 별
+  rrect(DX-34,DY-DR-12,68,18,9,'#c1121f');rrect(DX-34,DY-DR-12,68,5,3,'#ffd166');
+  ctx.save();ctx.translate(DX,DY-DR-26);ctx.rotate(Math.sin(vt*2)*.12);star(0,0,13,'#ffd166');ctx.restore();
+  ctx.restore();
+}
+function star(x,y,r,c){ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+// 위쪽 12칸 표 (2줄 × 6칸)
+function cells(){
+  for(let m=0;m<12;m++){const cw=54,ch=36,x=8+(m%6)*(cw+4),y=216+Math.floor(m/6)*(ch+4),on=shown.has(m),top=on&&T.RANK[m]===0;
+    const pop=clamp((vt-cellPop[m])/.3,0,1),sc=on?(pop<1?.8+.2*easeBack(pop):1):1;
+    ctx.save();ctx.translate(x+cw/2,y+ch/2);ctx.scale(sc,sc);
+    rrect(-cw/2,-ch/2,cw,ch,9,top?'#ffd166':on?'#fffaf0':'rgba(255,255,255,.09)');
+    if(on)rrect(-cw/2,-ch/2,5,ch,3,COLS[m]);
+    txt(`${m+1}월생`,2,-8,F(800,10),on?'#5a6b8c':'#a9bbdc');
+    txt(on?T.PCT[m]+'%':'?',2,8,F(900,on?16:15),top?'#c1121f':on?'#16213a':'#ffd166');
+    ctx.restore()}
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#07101f');g.addColorStop(.35,'#14264a');g.addColorStop(1,'#1d3260');ctx.fillStyle=g;ctx.fillRect(0,0,W,VH);
+  // 바닥 눈 + 양옆 트리
+  ctx.fillStyle='#e9f1ff';ctx.beginPath();ctx.moveTo(0,600);ctx.quadraticCurveTo(90,586,180,598);ctx.quadraticCurveTo(270,610,360,594);ctx.lineTo(360,640);ctx.lineTo(0,640);ctx.fill();
+  for(const [x,s] of [[34,1],[326,.85]]){ctx.fillStyle='#1f6f43';for(let k=0;k<3;k++){ctx.beginPath();ctx.moveTo(x,520+k*22*s-30*s);ctx.lineTo(x-(22+k*8)*s,548+k*22*s);ctx.lineTo(x+(22+k*8)*s,548+k*22*s);ctx.fill()}
+    ctx.fillStyle='#6b3e1e';ctx.fillRect(x-4*s,594,8*s,10);star(x,488+30*(1-s),8*s,'#ffd166');
+    for(let k=0;k<4;k++)circ(x+(k%2?8:-9)*s,522+k*16*s,2.4,['#ff595e','#ffd166','#4cc9f0','#f72585'][k])}
+  machine();
+  ctx.save();ctx.beginPath();ctx.arc(DX,DY,DR-1,0,7);ctx.clip();
+  for(const c of caps)if(c.in)capsule(c.m,c.x+(shake>0?Math.sin(vt*90)*2.5*shake/.25:0),c.y,CR,c.a);
+  ctx.restore();
+  domeTop();
+  // 위 헤더 (밤하늘 + 눈). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#050b18');hg.addColorStop(1,'#14264a');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  for(const f of flakes){ctx.globalAlpha=.5+.3*Math.sin(vt*2+f.p);circ(f.x+Math.sin(vt+f.p)*6,f.y,f.s,'#fff')}ctx.globalAlpha=1;
+  if(!REEL){txt('🎁 크리스마스 솔로탈출 확률',CX,44,F(900,21),'#fff');const d=new Date();txt(`${d.getMonth()+1}/${d.getDate()} 오늘 뽑은 확률 · 태어난 달 캡슐`,CX,74,F(700,12),'#d6e2ff');
+    if(head)txt(head,CX,140,F(900,18),'#ffd166','center',4)}
+  cells();
+  // 나오는 캡슐 + 카드
+  if(cur&&cur.type==='reveal')outCap(cur);
+  if(cur&&cur.type==='pair')pairCard(cur);
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;if(p.heart)heart(p.x,p.y,p.r*4,p.c);else circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  if(doneT>=0)summary(Math.min(1,doneT/.4));
+}
+// 캡슐: 돔 바닥으로 빨려 내려감(fromIn) → 구멍에서 슝 → 가운데서 커지며 열림 → 카드
+function outCap(c){
+  const e=vt-c.t0,p=ph(c),cap=caps[c.m];
+  if(e<p){if(!c.fromIn)return;const k=e/p;ctx.save();ctx.beginPath();ctx.arc(DX,DY,DR-1,0,7);ctx.clip();capsule(c.m,cap.x+(DX-cap.x)*k,cap.y+(DY+DR-cap.y)*k,CR*(1-k*.4),cap.a);ctx.restore();return}
+  if(e<p*2){const k=(e-p)/p,x=238+(CX-238)*k,y=542-150*k,r=CR+(34-CR)*k;capsule(c.m,x,y-Math.sin(k*Math.PI)*30,r,k*8);return}
+  const o=clamp((e-p*2)/.25,0,1);
+  if(o<1)capsule(c.m,CX,392,34,0,o);
+  const t=clamp((e-p*2-.08)/.3,0,1);if(t>0)card(c,t);
+}
+function card(c,t){
+  const s=easeBack(t),top=c.rank===0,ln=LINES[c.rank];
+  ctx.save();ctx.translate(CX,400);ctx.scale(s,s);ctx.globalAlpha=Math.min(1,t*2);
+  if(top){ctx.save();ctx.rotate(vt*.8);for(let k=0;k<12;k++){ctx.rotate(Math.PI/6);ctx.fillStyle='rgba(255,209,102,.18)';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-24,-230);ctx.lineTo(24,-230);ctx.fill()}ctx.restore()}
+  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=18;rrect(-150,-86,300,172,24,top?'#fff4c2':'#fffaf0');ctx.shadowBlur=0;
+  rrect(-150,-86,300,9,5,COLS[c.m]);
+  capsule(c.m,-112,-44,19);
+  txt(c.label,-84,-52,F(900,c.label.length>8?16:20),'#16213a','left');
+  txt(c.label.includes('·')?`${c.m+1}월생 ${T.PCT[c.m]}% + 이름 운 반영`:top?'1등 · 크리스마스 솔로탈출':c.rank===11?'12등 · 크리스마스 솔로탈출':'크리스마스 솔로탈출',-84,-28,F(700,11),'#6c7fa3','left');
+  txt(c.pct+'%',0,20,F(900,62),top?'#c1121f':'#16213a');
+  eline(ln,64,'#4a5a7c');
+  ctx.restore();
+}
+// 카드 아래 한 줄: 이모지 + 글, 둘을 합쳐 가운데 맞춤
+function eline([e,s],y,c){const f=F(800,Math.min(13,250/s.length));ctx.font=f;const w=ctx.measureText(s).width,x0=-(w+20)/2;emo(e,x0+8,y,15);txt(s,x0+20,y,f,c,'left')}
+function pairCard(c){
+  const t=clamp((vt-c.t0)/.35,0,1),s=easeBack(t),ln=PAIRL(c.pct);
+  ctx.save();ctx.translate(CX,400);ctx.scale(s,s);ctx.globalAlpha=Math.min(1,t*2);
+  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=18;rrect(-150,-86,300,172,24,'#ffe3ec');ctx.shadowBlur=0;rrect(-150,-86,300,9,5,'#ff5d8f');
+  txt(`${c.a} ♥ ${c.b}`,0,-54,F(900,20),'#16213a');txt('둘의 크리스마스 데이트 운',0,-30,F(700,11),'#8a5a6c');
+  txt(c.pct+'%',0,18,F(900,62),'#d6336c');eline(ln,64,'#6c3a4c');
+  ctx.restore();
+}
+// 정리: 순위대로 12달 (저장할 거리). 게임에서는 맨 위에 내 결과
+function summary(t){
+  ctx.globalAlpha=t;ctx.fillStyle='rgba(8,14,30,.93)';ctx.fillRect(0,TOP,W,VH-TOP);
+  const d=new Date(),you=window.RESULT;
+  txt(`${d.getMonth()+1}/${d.getDate()} 크리스마스 솔로탈출 확률`,CX,TOP+24,F(900,18),'#ffd166');
+  if(you)txt(you,CX,TOP+46,F(800,12.5),'#fff');
+  const order=[...Array(12).keys()].sort((a,b)=>T.RANK[a]-T.RANK[b]),y0=TOP+(you?62:44),rh=you?28:29.5;
+  order.forEach((m,k)=>{const y=y0+k*rh,hi=you&&window.MINE&&window.MINE.includes(m);
+    rrect(12,y,W-24,rh-4,9,k===0?'rgba(255,209,102,.28)':hi?'rgba(255,93,143,.3)':'rgba(255,255,255,.08)');
+    txt(String(k+1),30,y+(rh-4)/2,F(900,13),k===0?'#ffd166':'#a9bbdc');
+    capsule(m,56,y+(rh-4)/2,9);txt(`${m+1}월생`,72,y+(rh-4)/2,F(900,13),'#fff','left');
+    txt(T.PCT[m]+'%',162,y+(rh-4)/2,F(900,15),k===0?'#ffd166':'#fff','right');
+    emo(LINES[k][0],176,y+(rh-4)/2,12);txt(LINES[k][1],187,y+(rh-4)/2,F(700,Math.min(10.5,158/LINES[k][1].length)),'#cfdcf7','left')});
+  txt(REEL?'솔로 친구 태그하고 몇 등인지 알려주기':'화면을 누르면 결과 공유',CX,VH-14,F(800,12),'#ffd166');
+  ctx.globalAlpha=1;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0,lastClick=0;
+function sounds(){if(stir>0&&vt-lastClick>.09){lastClick=vt;tone(300+Math.random()*80,.03,.04,'square')}
+  for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='reveal')tone(700,.06,.18,'sine',300);if(e.type==='open')[784,1047,1319].forEach((f,i)=>setTimeout(()=>tone(f,.08,.3),i*90));
+  if(e.type==='done')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.08,.3),i*120))}}
+const $=id=>document.getElementById(id), form=$('form');
+const clean=v=>v.replace(/\s/g,'').replace(/[^가-힣A-Za-z0-9]/g,'').slice(0,5);
+for(const id of ['m0','m1'])$(id).innerHTML=(id==='m1'?'<option value="">몇 월생?</option>':'')+[...Array(12).keys()].map(m=>`<option value="${m}">${m+1}월생</option>`).join('');
+let day=today(), who=null;
+function start(){
+  const a=clean($('n0').value)||'나', ma=+$('m0').value, b=clean($('n1').value), mb=$('m1').value===''?-1:+$('m1').value;
+  if(b&&mb<0){$('m1').focus();return}
+  reset(day,[]);const pa=personal(day,a,ma,T.PCT);
+  const steps=[{t:0,type:'stir',amp:1,d:1.6},{t:1.6,type:'stir',amp:.15},{t:1.6,type:'reveal',m:ma,rank:T.RANK[ma],pct:pa,label:`${a} · ${ma+1}월생`,d:2.4,cell:1}];
+  let res=`${a}(${ma+1}월생) ${pa}%`,tEnd=4.6;window.MINE=[ma];
+  if(b){const pb=personal(day,b,mb,T.PCT),pp=pairPct(day,a,b,pa,pb);window.MINE.push(mb);
+    steps.push({t:4.0,type:'reveal',m:mb,rank:T.RANK[mb],pct:pb,label:`${b} · ${mb+1}월생`,d:2.4,cell:1},{t:6.6,type:'pair',a,b,pct:pp,d:2.6});
+    res+=` · ${b}(${mb+1}월생) ${pb}% · 둘이 ${pp}%`;tEnd=9.4}
+  steps.push({t:tEnd,type:'done'});plan=steps;window.RESULT=res;who={a,ma,b,mb};
+  heard=0;form.style.display='none';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?n=민지&m=3&p=지훈&q=7&d=20261205 (달은 1~12) → 같은 날짜·이름으로 같은 결과
+function share(){
+  if(!who)return;const q={n:who.a,m:who.ma+1,d:day};if(who.b){q.p=who.b;q.q=who.mb+1}
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams(q);
+  const text=doneT>=0?'🎁 크리스마스 솔로탈출 확률\n'+window.RESULT.split(' · ').join('\n')+'\n너는 몇 %? 생일 달로 뽑아 봐!':'🎁 크리스마스 솔로탈출 확률, 내 생일 달은 몇 %?';
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+if(!REEL){
+  const q=new URLSearchParams(location.search),okm=v=>/^([1-9]|1[0-2])$/.test(v||'');
+  if(q.get('n')&&okm(q.get('m'))){$('n0').value=clean(q.get('n'));$('m0').value=q.get('m')-1;
+    if(q.get('p')&&okm(q.get('q'))){$('n1').value=clean(q.get('p'));$('m1').value=q.get('q')-1}
+    if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');$('banner').hidden=false}
+  $('go').onclick=start;
+  form.addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  $('again').onclick=()=>{form.style.display='flex';day=today();$('banner').hidden=true;doneT=-1;cur=null};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(doneT>=0)share()});
+  reset(day,[{t:0,type:'stir',amp:.12}]);
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;advance(dt);
+    head=form.style.display!=='none'?'':doneT>=0?'화면을 누르면 결과 공유':cur?.type==='pair'?'둘의 데이트 운은?':cur?'캡슐 열기!':stir>.5?'드르륵… 섞는 중':'';
+    sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 낮은 확률부터 12개, 1등은 마지막 ---------- */
+if(REEL){
+  const FDT=1/30, day=window.DAY||today();
+  reset(day,[]);
+  const order=[...Array(12).keys()].sort((a,b)=>T.RANK[b]-T.RANK[a]); // 12등 → 1등
+  const steps=[{t:0,type:'stir',amp:1,d:2.6},{t:2.6,type:'stir',amp:.12}];
+  const at=[2.8,4.4,6.0,6.8,7.6,8.4,9.2,10.0,10.8,11.6,15.0,16.6],dur=(k)=>k<2?1.6:k<10?.8:k===10?1.6:3.6;
+  order.forEach((m,k)=>steps.push({t:at[k],type:'reveal',m,rank:T.RANK[m],pct:T.PCT[m],label:`${m+1}월생`,d:dur(k),cell:1}));
+  steps.push({t:12.4,type:'stir',amp:1,d:2.6,drum:1},{t:15.0,type:'stir',amp:.12},{t:20.2,type:'done'});
+  steps.sort((a,b)=>a.t-b.t);
+  window.DUR=25.2; window.ORDER=order; window.PCT=T.PCT; window.DAYS=day;
+  // 첫 프레임부터 캡슐이 튀고 있게 1초 먼저 섞어 둔다
+  reset(day,steps); for(let i=0;i<30;i++){stir=1;acc+=FDT;while(acc>=DT-1e-9){acc-=DT;physics()}handle+=FDT*9}
+  EV=[]; let shownF=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shownF<f){if(shownF>=0)advance(FDT);shownF++}window.EVENTS=EV;draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
