@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>지름신 피하기 · 이번 주 텅장 안 되는 띠는?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면 + 아래 버튼 줄. 하늘에서 카드·세일·선물이 쏟아지고 내 띠 저금통을 좌우로 끌어 피한다 */
+:root{--bg:#10131f;--panel:#1e2438;--line:#3a4466;--ink:#f5f7ff;--muted:#a8b2d1;--gold:#ffd166;--accent:#2ec27e;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#04210f;border-color:transparent}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;text-align:center;
+  background:rgba(12,15,28,.95);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;font-weight:900}
+.form p{margin:0;color:#e2e8ff;font-size:13px;font-weight:700;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%;max-width:300px}
+.grid button{padding:8px 0;border-radius:12px;font-size:12px;line-height:1.3}
+.grid button b{display:block;font-size:22px}
+.grid button[aria-pressed=true]{background:var(--gold);color:#2a1a00;border-color:transparent}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="지름신 피하기 게임 화면. 떨어지는 카드와 세일 태그를 피해 저금통의 동전을 지켜요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>💸 지름신 피하기</h1>
+  <p>하늘에서 <b>카드·세일·송년회</b>가 쏟아져요!<br>내 띠 저금통을 좌우로 끌어서 20초 버티기</p>
+  <div class="grid" id="grid" role="group" aria-label="내 띠 고르기"></div>
+  <div class="note">🪙 동전은 받으면 +, 나머지는 맞으면 동전이 빠져요<br>남은 동전 = 이번 주 지갑 방어력</div>
+  <button class="primary" id="go">시작 💰</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">다시 하기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// 시뮬레이션(봇 12마리 서바이벌)은 + - * / sqrt만 써서 어느 브라우저에서도 같은 결과 → 이번 주 12띠 순위표 = 릴스 속 순위표.
+// REEL 모드(spend.js가 window.REEL을 넣음): frame(t)로 시뮬 시간 t까지 진행해 그림. 웹: 내 띠 하나로 20초 피하기.
+const REEL=!!window.REEL;
+const W=360,VH=640,S=3,DT=1/120,TOP=210,PLAY=300,PY=[566,600],PR=19,IR=12,CX=W/2;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const NAMES=['쥐','소','호랑이','토끼','용','뱀','말','양','원숭이','닭','개','돼지'];
+const EMOJI=['🐭','🐮','🐯','🐰','🐲','🐍','🐴','🐑','🐵','🐔','🐶','🐷'];
+const COLS=['#9aa5b8','#c8925a','#ff9f1c','#ffc2d4','#3ddc97','#8bd450','#d08c4a','#e8e8f0','#d4a373','#ff595e','#e9c46a','#ff99c8'];
+// 떨어지는 것: 이모지, 동전 변화
+const KINDS=[{e:'💳',d:-25},{e:'🛍️',d:-20},{e:'🎁',d:-18},{e:'SALE',d:-22},{e:'🍻',d:-20},{e:'🪙',d:10}];
+// 순위별 한 줄 (0 = 1등). 꼴찌도 기분 좋게
+const LINES=[['🛡️','지갑 방어 1등! 이번 주 통장 든든'],['💰','계획에 없던 돈 들어올 운'],['🧾','영수증 정리하다 환급금 발견'],['🐷','저금통에 잔돈 차곡차곡'],
+  ['☕','커피값 아끼면 주말에 보너스'],['🛒','장바구니에 하루 재우면 OK'],['🍗','배달 한 번만 참으면 OK'],['🎄','선물은 예산 안에서 OK'],
+  ['🍻','송년회 2차는 조심'],['💳','할부 버튼 앞에서 한 번 더'],['🛍️','세일 문자는 이번 주 무시'],['🎁','1등으로 텅장… 대신 선물 받을 운 1위']];
+console.assert(LINES.length===12);
+
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+const mk=sd=>()=>{sd|=0;sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수 (시뮬과 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// 이번 주 = 월~일. 일요일엔 다음 주(내일부터)를 본다
+function week(d=new Date()){d=new Date(d.getFullYear(),d.getMonth(),d.getDate());const w=d.getDay();d.setDate(d.getDate()+(w===0?1:1-w));
+  const e=new Date(d);e.setDate(e.getDate()+6);const f=x=>`${x.getMonth()+1}/${x.getDate()}`;
+  return {key:`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`,label:`${f(d)}~${f(e)}`}}
+console.assert(week(new Date(2026,11,6)).key==='20261207'&&week(new Date(2026,11,9)).key==='20261207'&&week(new Date(2026,11,13)).key==='20261214','week 이상');
+
+/* ---------- 봇 서바이벌 시뮬 (결정적) ---------- */
+// 살아 있을 목표 수: 처음 2.6초는 12, 14.5초에 3, 17초에 2, 20초에 1. 목표보다 많이 살아 있으면 더 많이·더 정확히 쏟아진다
+const TGT=[[0,12],[2.6,12],[4.4,11],[14.5,3],[17,2],[20,1]];
+function target(t){for(let i=1;i<TGT.length;i++)if(t<TGT[i][0]){const [a,x]=TGT[i-1],[b,y]=TGT[i];return x+(y-x)*(t-a)/(b-a)}return 1}
+function newSim(seed){
+  const r=mk(seed),pigs=[];
+  const slots=[...Array(12).keys()];for(let i=11;i>0;i--){const j=Math.floor(r()*(i+1));[slots[i],slots[j]]=[slots[j],slots[i]]}
+  for(let ti=0;ti<12;ti++){const k=slots[ti];pigs.push({ti,x:20+k*29,row:k%2,vx:0,tx:20+k*29,coins:100,skill:.45+r()*.5,think:r()*.2,dead:-1,rank:0,hit:-9,lastD:0})}
+  const s={r,t:0,pigs,items:[],alive:12,spawnAcc:0,ev:[],winner:-1,nextId:0};
+  for(let i=0;i<9;i++)spawn(s,PLAY+10+r()*230);
+  return s;
+}
+function spawn(s,y){
+  const r=s.r,live=s.pigs.filter(p=>p.dead<0),bomb=s.alive<=3;
+  const k=r()<.1?5:Math.floor(r()*5),vy=150+r()*70+(bomb?60:0)+s.t*3+50*clamp(s.alive-target(s.t),0,3);
+  let x;
+  // 조준은 동전이 적은 저금통 쪽으로 몰린다 (털리기 시작하면 계속 털림)
+  if(live.length&&r()<(k===5?.3:.62)){const wt=q=>{const v=(115-q.coins)*(115-q.coins);return v*v};let tot=0;for(const q of live)tot+=wt(q);let u=r()*tot,p=live[0];for(const q of live){u-=wt(q);if(u<=0){p=q;break}}
+    const ft=(PY[p.row]-y)/vy;x=p.x+p.vx*ft*.7+(r()-.5)*26}
+  else x=12+r()*(W-24);
+  s.items.push({id:s.nextId++,k,x:clamp(x,12,W-12),y,vy,born:s.t});
+}
+function step(s){
+  const t=s.t,r=s.r;
+  if(s.winner<0){
+    const rate=(3.6+t*.2)*clamp(1+.9*(s.alive-target(t)),.25,4.5)*(s.alive<=3?1.5:1);
+    s.spawnAcc+=rate*DT;while(s.spawnAcc>=1){s.spawnAcc-=1;spawn(s,PLAY-14)}
+  }
+  for(const p of s.pigs){if(p.dead>=0)continue;
+    p.think-=DT;
+    if(p.think<=0){p.think=.12+(1-p.skill)*.22;
+      // 떨어질 자리를 보고 가장 안전한 x로 (위험 = 1/(1+(거리/18)^2), 일찍 떨어질수록 무겁게)
+      const py=PY[p.row];let best=p.x,bd=1e9;
+      for(let c=-4;c<=4;c++){const cx=clamp(p.x+c*16,18,W-18);let d=Math.abs(c)*.04+(r()-.5)*(1-p.skill)*.5;
+        for(const it of s.items){const ft=(py-it.y)/it.vy;if(ft<0||ft>1.3)continue;const dx=(it.x-cx)/18,w=1/(1+dx*dx)*(1.4-ft);d+=it.k===5?-w*.6:w}
+        if(d<bd){bd=d;best=cx}}
+      p.tx=best}
+    const vmax=60+p.skill*70,dv=clamp(p.tx-p.x,-vmax,vmax);p.vx=dv;p.x=clamp(p.x+dv*DT*(Math.abs(p.tx-p.x)>1?1:0),18,W-18);
+  }
+  for(const it of s.items){it.y+=it.vy*DT;
+    for(const p of s.pigs){if(p.dead>=0||it.gone)continue;const py=PY[p.row];
+      if(Math.abs(it.x-p.x)<PR+IR-4&&Math.abs(it.y-py)<14+IR){it.gone=1;const d=KINDS[it.k].d;
+        p.coins=Math.min(100,p.coins+d);p.hit=t;p.lastD=d;s.ev.push({type:'hit',t,ti:p.ti,d,k:it.k,x:it.x,y:py});
+        if(p.coins<=0){p.coins=0;p.dead=t;p.rank=s.alive;s.alive--;s.ev.push({type:'die',t,ti:p.ti,rank:p.rank,x:p.x,y:py});
+          if(s.alive===1){const w=s.pigs.find(q=>q.dead<0);w.rank=1;s.winner=w.ti;s.ev.push({type:'win',t,ti:w.ti})}}}}
+    if(it.y>VH+20)it.gone=1}
+  s.items=s.items.filter(i=>!i.gone);
+  s.t+=DT;
+}
+// 판 점수: 낮을수록 좋음. 첫 탈락 2.5~4초, 3마리 남는 때 14~16초, 1:1 2초 이상, 끝 19~22초
+function quality(s){const d=s.ev.filter(e=>e.type==='die').map(e=>e.t);if(d.length<11)return 1e9;
+  const out=(v,a,b)=>v<a?a-v:v>b?v-b:0;
+  return out(d[0],2.5,4)*3+out(d[1],3.6,6)+out(d[8],13.5,16)+out(d[9],15.5,18)*2+out(d[10]-d[9],2,4)*4+out(d[9]-d[8],1.5,4)*3+out(d[10],19,22)*3}
+function runSim(seed){const s=newSim(seed);while(s.winner<0&&s.t<40)step(s);return s}
+// 이번 주 판 = 시드 100개 중 가장 좋은 판 (릴스와 웹이 같은 판을 고름)
+function weekly(key){let best=null,bq=1e9;
+  for(let k=0;k<100;k++){const sd=hash('spend|'+key+'|'+k),s=runSim(sd),q=quality(s);if(q<bq){bq=q;best={seed:sd,q,sim:s}}if(q===0)break}
+  const RANK=[];for(const p of best.sim.pigs)RANK[p.ti]=p.rank-1;
+  return {seed:best.seed,q:best.q,RANK}}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(12,15,28,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rrect(x,y,w,h,r,c){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+const easeBack=t=>1+2.2*Math.pow(t-1,3)+1.2*Math.pow(t-1,2);
+function coin(x,y,r){circ(x,y,r,'#e0a800');circ(x,y,r*.75,'#ffd166');ctx.fillStyle='#b07d00';ctx.font=F(900,r*1.1);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('₩',x,y+.5)}
+function item(it){ctx.save();ctx.translate(it.x,it.y);ctx.rotate(Math.sin(it.id*1.7+it.y*.02)*.25);
+  if(it.k===3){rrect(-18,-11,36,22,5,'#e63946');circ(-12,0,2.4,'#fff');txt('SALE',2,-3,F(900,9.5),'#fff');txt('70%',2,6,F(900,8),'#ffe066')}
+  else if(it.k===5)coin(0,0,11);
+  else emo(KINDS[it.k].e,0,0,26);
+  ctx.restore()}
+// 저금통: 띠 색 몸통 + 동전 구멍 + 띠 얼굴. dead면 옆으로 쓰러지며 흐려짐
+function pig(p,x,y,now,scale=1,glow=0){
+  const hitK=clamp(1-(now-p.hit)/.25,0,1),dk=p.dead>=0?clamp((now-p.dead)/.35,0,1):0;
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+  if(glow){ctx.save();ctx.rotate(now*.9);for(let k=0;k<12;k++){ctx.rotate(Math.PI/6);ctx.fillStyle=`rgba(255,209,102,${.22*glow})`;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-9,-60);ctx.lineTo(9,-60);ctx.fill()}ctx.restore()}
+  ctx.globalAlpha=p.dead>=0?1-clamp((now-p.dead-1.1)/.5,0,1):1;if(ctx.globalAlpha<=0){ctx.restore();return}
+  ctx.rotate(dk*1.45);ctx.translate(0,-hitK*4);
+  ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(0,17,19,4,0,0,7);ctx.fill();
+  for(const lx of [-12,-4,5,13])rrect(lx-2.5,8,5,9,2.5,shade(COLS[p.ti]));
+  ctx.beginPath();ctx.ellipse(0,0,PR+1,15,0,0,7);ctx.fillStyle=hitK>.5?'#fff':COLS[p.ti];ctx.fill();
+  ctx.lineWidth=1.5;ctx.strokeStyle=shade(COLS[p.ti]);ctx.stroke();
+  rrect(-6,-15.5,12,3.5,1.75,'#3b2a1a');
+  ctx.beginPath();ctx.ellipse(-11,-5,3.5,2.2,-.5,0,7);ctx.fillStyle='rgba(255,255,255,.45)';ctx.fill();
+  emo(EMOJI[p.ti],4,1,20);
+  ctx.restore();
+  if(p.dead<0){const g=p.coins/100;rrect(x-16,y-28*scale,32,6,3,'rgba(0,0,0,.5)');rrect(x-15,y-28*scale+1,30*g,4,2,g>.5?'#2ec27e':g>.25?'#ffd166':'#ff595e')}
+  else if(now-p.dead<1.6)txt('텅장',x,y-30-Math.min(8,(now-p.dead)*24),F(900,14),'#ff595e','center',3)
+}
+const shade=c=>{const n=parseInt(c.slice(1),16),f=v=>Math.round(v*.7).toString(16).padStart(2,'0');return '#'+f(n>>16)+f(n>>8&255)+f(n&255)};
+
+// 그림 상태 (파티클·떠오르는 숫자·카드)
+let parts=[],floats=[],stars=[],cardQ=null,vtime=0;
+function initVis(sd){vseed=sd%2147483646+1;parts=[];floats=[];cardQ=null;stars=Array.from({length:50},()=>({x:vr()*W,y:vr()*TOP,s:.4+vr()*1.2,p:vr()*7}))}
+function burst(x,y,n,sp,col){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.6,life:0,max:.5+vr()*.6,r:2+vr()*2.2,col})}}
+function visStep(dt){for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.97;p.vy+=420*dt}parts=parts.filter(p=>p.life<p.max);
+  for(const f of floats)f.life+=dt;floats=floats.filter(f=>f.life<.8)}
+function onEvent(e){
+  if(e.type==='hit'){if(e.d<0){burst(e.x,e.y-10,5,140);floats.push({x:e.x,y:e.y-30,s:String(e.d),c:'#ff595e',life:0})}else{burst(e.x,e.y-10,4,80,'#2ec27e');floats.push({x:e.x,y:e.y-30,s:'+'+e.d,c:'#2ec27e',life:0})}}
+  if(e.type==='die')burst(e.x,e.y-8,16,190)}
+function sky(now){
+  const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#090b16');g.addColorStop(.4,'#1b2140');g.addColorStop(1,'#33294f');ctx.fillStyle=g;ctx.fillRect(0,0,W,VH);
+  for(const s of stars){ctx.globalAlpha=.4+.4*Math.sin(now*2+s.p);circ(s.x,s.y,s.s,'#fff')}ctx.globalAlpha=1;
+  // 도시 불빛 + 쇼윈도 (세일 분위기)
+  for(let i=0;i<9;i++){const x=i*42-6,h=40+((i*37)%5)*14;rrect(x,PLAY+190-h,38,h+80,3,'rgba(10,12,26,.55)');
+    for(let k=0;k<3;k++)for(let j=0;j<Math.floor(h/18);j++)if((i*7+k*3+j)%4)rrect(x+5+k*11,PLAY+196-h+j*18,6,8,1,'rgba(255,209,102,.16)')}
+  ctx.fillStyle='#262b45';ctx.fillRect(0,616,W,24);ctx.fillStyle='#3b4268';ctx.fillRect(0,614,W,3);
+}
+function floatsDraw(){for(const p of parts){ctx.globalAlpha=1-p.life/p.max;if(p.col)circ(p.x,p.y,p.r,p.col);else coin(p.x,p.y,p.r+1.5)}ctx.globalAlpha=1;
+  for(const f of floats){ctx.globalAlpha=1-f.life/.8;txt(f.s,f.x,f.y-f.life*30,F(900,14),f.c,'center',3)}ctx.globalAlpha=1}
+// 위쪽 12칸: 띠 얼굴 + 동전 막대, 탈락하면 'N등'
+function cells(sim,now){
+  for(let ti=0;ti<12;ti++){const p=sim.pigs[ti],cw=54,ch=36,x=8+(ti%6)*(cw+4),y=216+Math.floor(ti/6)*(ch+4),out=p.dead>=0,win=sim.winner===ti&&now>=winT(sim);
+    const pop=out?clamp((now-p.dead)/.3,0,1):1,sc=out&&pop<1?.8+.2*easeBack(pop):1;
+    ctx.save();ctx.translate(x+cw/2,y+ch/2);ctx.scale(sc,sc);
+    rrect(-cw/2,-ch/2,cw,ch,9,win?'#ffd166':out?'rgba(255,89,94,.22)':'rgba(255,255,255,.1)');
+    emo(EMOJI[ti],-15,-6,14);txt(NAMES[ti],10,-6,F(800,NAMES[ti].length>2?8.5:10),win?'#2a1a00':'#e2e8ff');
+    if(win)txt('1등',0,9,F(900,13),'#c1121f');
+    else if(out)txt(p.rank+'등 텅장',0,9,F(900,11),'#ff8f93');
+    else{const g=p.coins/100;rrect(-22,6,44,5,2.5,'rgba(0,0,0,.4)');rrect(-22,6,44*g,5,2.5,g>.5?'#2ec27e':g>.25?'#ffd166':'#ff595e')}
+    ctx.restore()}
+}
+const winT=sim=>{const e=sim.ev.find(e=>e.type==='win');return e?e.t:1e9};
+// 탈락 카드 (릴스: 첫 두 마리 크게)
+function dieCard(c,now){
+  const t=clamp((now-c.t)/.3,0,1),s=easeBack(t),out=clamp((now-c.t-c.d+.25)/.25,0,1);if(out>=1)return;
+  ctx.save();ctx.translate(CX,c.win?430:420);ctx.scale(s*(1-out*.1),s*(1-out*.1));ctx.globalAlpha=Math.min(1,t*2)*(1-out);
+  if(c.win){ctx.save();ctx.rotate(now*.8);for(let k=0;k<12;k++){ctx.rotate(Math.PI/6);ctx.fillStyle='rgba(255,209,102,.18)';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-24,-230);ctx.lineTo(24,-230);ctx.fill()}ctx.restore()}
+  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=18;rrect(-150,-80,300,160,24,c.win?'#fff4c2':'#fffaf0');ctx.shadowBlur=0;
+  rrect(-150,-80,300,9,5,c.win?'#ffd166':'#ff595e');
+  emo(EMOJI[c.ti],-108,-36,40);
+  txt(`${c.rank}등 · ${NAMES[c.ti]}띠`,-78,-46,F(900,22),'#16213a','left');
+  txt(c.win?'끝까지 지갑을 지켰다!':'동전 다 털림… 텅장',-78,-22,F(800,12),c.win?'#2b8a3e':'#e03131','left');
+  const ln=LINES[c.rank-1];eline(ln,32,'#4a5a7c',18);
+  ctx.restore();
+}
+function eline([e,s],y,c,size=13){const f=F(900,Math.min(size,270/s.length));ctx.font=f;const w=ctx.measureText(s).width,x0=-(w+22)/2;emo(e,x0+9,y,16);txt(s,x0+22,y,f,c,'left')}
+// 이번 주 12띠 순위표 (저장할 거리). you = 내 결과 한 줄
+function summary(RANK,k,you,mine){
+  ctx.globalAlpha=k;ctx.fillStyle='rgba(10,12,24,.94)';ctx.fillRect(0,TOP,W,VH-TOP);
+  txt(`${WEEK.label} 지갑 방어 순위`,CX,TOP+24,F(900,18),'#ffd166');
+  if(you){ctx.font=F(800,12.5);txt(you,CX,TOP+46,F(800,12.5*Math.min(1,(W-16)/ctx.measureText(you).width)),'#fff')}
+  const order=[...Array(12).keys()].sort((a,b)=>RANK[a]-RANK[b]),y0=TOP+(you?62:44),rh=you?28:29.5;
+  order.forEach((ti,j)=>{const y=y0+j*rh,c=y+(rh-4)/2,hi=mine===ti;
+    rrect(12,y,W-24,rh-4,9,j===0?'rgba(255,209,102,.28)':hi?'rgba(46,194,126,.32)':j===11?'rgba(255,89,94,.16)':'rgba(255,255,255,.08)');
+    txt(String(j+1),30,c,F(900,13),j===0?'#ffd166':'#a8b2d1');
+    emo(EMOJI[ti],54,c,15);txt(`${NAMES[ti]}띠`,68,c,F(900,13),'#fff','left');
+    emo(LINES[j][0],136,c,12);txt(LINES[j][1],148,c,F(700,Math.min(11,196/LINES[j][1].length)),'#d6ddf5','left')});
+  txt(REEL?'저장해두고 결제 전에 보기':'화면을 누르면 결과 공유',CX,VH-14,F(800,12),'#ffd166');
+  ctx.globalAlpha=1;
+}
+
+let WEEK=week(window.DAY?new Date(window.DAY.slice(0,4),window.DAY.slice(4,6)-1,window.DAY.slice(6)):new Date());
+
+/* ---------- 릴스 모드 ---------- */
+if(REEL){
+  const wk=weekly(WEEK.key),sim=newSim(wk.seed);initVis(wk.seed);
+  const pre=runSim(wk.seed),deaths=pre.ev.filter(e=>e.type==='die');
+  console.assert(pre.pigs.every((p,i)=>p.rank-1===wk.RANK[i]),'순위 불일치');
+  const tWin=winT(pre),DONE=tWin+2.6;
+  window.REC={week:WEEK,seed:wk.seed,q:wk.q,rank:wk.RANK,deaths:deaths.map(e=>({t:+e.t.toFixed(3),ti:e.ti,rank:e.rank})),win:{t:+tWin.toFixed(3),ti:pre.winner},done:DONE,end:DONE+5,ev:pre.ev.map(e=>({type:e.type,t:+e.t.toFixed(3),d:e.d}))};
+  let seen=0,last=0;
+  window.frame=now=>{
+    while(sim.t<now-1e-9&&sim.t<tWin+8)step(sim);
+    for(;seen<sim.ev.length;seen++){const e=sim.ev[seen];onEvent(e);
+      if(e.type==='die'&&e.rank>=11)cardQ={...e,d:e.rank===12?2.2:1.6};
+      if(e.type==='win')cardQ={t:e.t+.5,ti:e.ti,rank:1,win:1,d:2.1}}
+    visStep(Math.max(0,now-last));last=now;
+    ctx.setTransform(S,0,0,S,0,0);sky(now);
+    for(const it of sim.items)if(it.y>PLAY-20)item(it);
+    const order=[...sim.pigs].sort((a,b)=>a.row-b.row);
+    for(const p of order)pig(p,p.x,PY[p.row],now,1,sim.winner===p.ti&&now>tWin?clamp((now-tWin)/.5,0,1):0);
+    floatsDraw();
+    // 헤더(릴스 자막 자리) + 12칸
+    const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#05060e');hg.addColorStop(1,'#1b2140');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+    for(const s of stars){ctx.globalAlpha=.4+.4*Math.sin(now*2+s.p);circ(s.x,s.y,s.s,'#fff')}ctx.globalAlpha=1;
+    ctx.fillStyle='rgba(0,0,0,.25)';ctx.fillRect(0,TOP,W,PLAY-TOP-4);
+    cells(sim,now);
+    if(sim.alive<=3&&sim.winner<0){ctx.globalAlpha=.5+.3*Math.sin(now*12);txt('🔥 연말 세일 폭탄 🔥',CX,PLAY+14,F(900,14),'#ff595e','center',3);ctx.globalAlpha=1}
+    if(cardQ&&now>=cardQ.t)dieCard(cardQ,now);
+    if(now>=DONE)summary(wk.RANK,Math.min(1,(now-DONE)/.4),'',-1);
+  };
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+
+/* ---------- 게임 모드: 내 띠 하나로 20초 ---------- */
+let ac=null,soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+if(!REEL){
+  const $=id=>document.getElementById(id),form=$('form'),GAME_S=20;
+  let me=+(localStorage.getItem('spend.ti')??2),table=null,g=null,friend=null,state='form',endT=0;
+  $('grid').innerHTML=NAMES.map((n,i)=>`<button data-i="${i}" aria-pressed="false"><b>${EMOJI[i]}</b>${n}띠</button>`).join('');
+  const pick=i=>{me=i;for(const b of $('grid').children)b.setAttribute('aria-pressed',+b.dataset.i===i)};pick(me);
+  $('grid').onclick=e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.i)};
+  // 공유 링크 ?t=띠(0~11)&s=점수 → "친구는 몇 점, 너는?"
+  const q=new URLSearchParams(location.search);
+  if(/^([0-9]|1[01])$/.test(q.get('t')||'')&&/^\d{1,3}$/.test(q.get('s')||'')){friend={ti:+q.get('t'),s:Math.min(100,+q.get('s'))};
+    $('banner').textContent=`친구 ${EMOJI[friend.ti]}${NAMES[friend.ti]}띠는 동전 ${friend.s}개 지켰어요! 너는?`;$('banner').hidden=false}
+  const getTable=()=>table||(table=weekly(WEEK.key));
+  setTimeout(getTable,300); // 첫 화면 뜬 뒤 미리 계산
+  function start(){
+    localStorage.setItem('spend.ti',me);initVis(hash(String(Date.now())));
+    const r=mk(Date.now()|0);
+    g={r,t:-2.4,p:{ti:me,x:CX,row:1,coins:100,hit:-9,dead:-1,rank:0},items:[],acc:0,tx:CX,id:0};
+    state='play';form.style.display='none';tone(660,.08,.12);
+  }
+  function gstep(dt){
+    const t=g.t;g.t+=dt;if(t<0)return;
+    const r=g.r,rate=2.4+t*.3;g.acc+=rate*dt;
+    while(g.acc>=1){g.acc-=1;const k=r()<.14?5:Math.floor(r()*5),vy=160+r()*80+t*6,aim=r()<.5;
+      g.items.push({id:g.id++,k,x:clamp(aim?g.p.x+(r()-.5)*40:12+r()*(W-24),12,W-12),y:PLAY-14,vy})}
+    const p=g.p,d=g.tx-p.x;p.x=clamp(p.x+clamp(d,-280*dt,280*dt),14,W-14);
+    for(const it of g.items){it.y+=it.vy*dt;
+      if(!it.gone&&Math.abs(it.x-p.x)<PR+IR-4&&Math.abs(it.y-PY[1])<14+IR){it.gone=1;const dd=KINDS[it.k].d;p.coins=clamp(p.coins+dd,0,100);p.hit=g.t;onEvent({type:'hit',d:dd,x:it.x,y:PY[1]});
+        if(dd<0)tone(1500,.06,.12,'square',900);else tone(1200,.07,.15,'sine',1800);
+        if(p.coins<=0){p.dead=g.t;finish()}}
+      if(it.y>VH+20)it.gone=1}
+    g.items=g.items.filter(i=>!i.gone);
+    if(t>=GAME_S&&state==='play')finish();
+  }
+  function finish(){state='done';endT=g.t;g.items=[];const T=getTable(),s=g.p.coins;
+    g.you=`나 ${EMOJI[me]}${NAMES[me]}띠 · 동전 ${s}개 지킴 (이번 주 ${T.RANK[me]+1}등 띠)`+(friend?` · 친구 ${friend.s}개 → ${s>friend.s?'내가 이김!':s===friend.s?'무승부':'친구 승'}`:'');
+    if(s<=0)tone(200,.1,.5,'sawtooth',80);else[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.08,.3),i*120))}
+  function share(){if(!g||state!=='done')return;const s=g.p.coins,url=location.href.split('?')[0].split('#')[0]+'?'+new URLSearchParams({t:me,s});
+    const text=`💸 지름신 피하기\n${EMOJI[me]}${NAMES[me]}띠 저금통, 동전 ${s}개 지킴!\n너는 몇 개 지킬 수 있어?`;
+    (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})()}
+  const toX=e=>{const b=cv.getBoundingClientRect();return (e.clientX-b.left)/b.width*W};
+  cv.addEventListener('pointerdown',e=>{if(state==='done'&&g.t-endT>.8)return share();if(g){g.tx=toX(e);cv.setPointerCapture(e.pointerId)}});
+  cv.addEventListener('pointermove',e=>{if(g&&state==='play'&&(e.buttons||e.pointerType!=='mouse'))g.tx=toX(e)});
+  addEventListener('keydown',e=>{if(state==='play'&&g&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){g.tx=clamp(g.p.x+(e.key==='ArrowLeft'?-60:60),14,W-14);e.preventDefault()}});
+  $('go').onclick=start;
+  $('again').onclick=()=>{state='form';g=null;form.style.display='flex';$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  initVis(1);
+  let last=performance.now(),now=0;
+  const loop=ts=>{const dt=Math.min(.05,(ts-last)/1000);last=ts;now+=dt;
+    if(g){if(state==='play')gstep(dt);else g.t+=dt}visStep(dt);
+    ctx.setTransform(S,0,0,S,0,0);sky(now);
+    if(g){for(const it of g.items)item(it);pig(g.p,g.p.x,PY[1],g.t,1.15)}
+    else{const p={ti:me,coins:100,hit:-9,dead:-1};pig(p,CX,PY[1],now,1.15)}
+    floatsDraw();
+    const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#05060e');hg.addColorStop(1,'#1b2140');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+    for(const s of stars){ctx.globalAlpha=.4+.4*Math.sin(now*2+s.p);circ(s.x,s.y,s.s,'#fff')}ctx.globalAlpha=1;
+    txt('💸 지름신 피하기',CX,40,F(900,22),'#fff');txt(`${WEEK.label} 이번 주 텅장 안 되는 띠는?`,CX,68,F(700,12),'#c9d2f0');
+    if(g){const c=g.p.coins;txt(`${EMOJI[me]} ${NAMES[me]}띠 저금통`,CX,104,F(800,14),'#e2e8ff');
+      rrect(40,124,280,22,11,'rgba(0,0,0,.45)');rrect(42,126,276*c/100,18,9,c>50?'#2ec27e':c>25?'#ffd166':'#ff595e');txt(`🪙 ${c} / 100`,CX,135,F(900,13),'#fff','center',3);
+      if(g.t<0)txt(String(Math.ceil(-g.t/.8)),CX,430,F(900,80),'#ffd166','center',6);
+      else if(state==='play')txt(`남은 시간 ${Math.max(0,GAME_S-g.t).toFixed(1)}초 · 좌우로 끌어서 피하기`,CX,176,F(800,12),'#ffd166')}
+    if(state==='done')summary(getTable().RANK,Math.min(1,(g.t-endT)/.4),g.you,me);
+    requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+</script>
