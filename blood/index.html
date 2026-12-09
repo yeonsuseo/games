@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>크리스마스 혈액형 사다리 · 산타가 내 혈액형에 놓고 갈 2027 선물은?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면 + 아래 버튼 줄. A·B·O·AB 4줄 사다리 → 똑같이 포장된 선물 상자 4개, 상자는 4등 → 1등 순서로 열린다 */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .lab{font-size:13px;font-weight:900;color:var(--gold)}
+.types{display:flex;gap:8px;justify-content:center}
+.types button{width:58px;padding:10px 0;font-size:17px;font-weight:900}
+.types button[aria-pressed="true"]{background:var(--gold);color:#2a1a00;border-color:transparent}
+.fr{min-height:20px;font-size:14px;font-weight:900;color:#fff}
+.fr button{font-size:12px;padding:4px 10px;margin-left:6px}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.form .note a{color:#cfe0ff}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="크리스마스 혈액형 사다리 화면. A형, B형, O형, AB형 4줄 사다리가 선물 상자 4개로 이어져요. 상자는 4등부터 1등 순서로 열려요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🎁 크리스마스 혈액형 사다리</h1>
+  <p>산타가 혈액형마다 2027 선물을 놓고 갔어요<br>사다리를 타고 내려가 <b>내 상자</b>를 찾아요</p>
+  <div class="lab" id="meLab">내 혈액형</div>
+  <div class="types" id="me" role="group" aria-labelledby="meLab"></div>
+  <div class="lab" id="frLab">친구·가족 혈액형 (누를 때마다 추가, 최대 3명)</div>
+  <div class="types" id="frb" role="group" aria-labelledby="frLab"></div>
+  <div class="fr" id="fr" aria-live="polite"></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">같은 날엔 누구나 같은 사다리예요. 내 선물은 몇 등?<br>송년회에서 이름으로 하려면 → <a href="../bet/ladder/">🍚 내기 사다리</a></div>
+  <button class="primary" id="go">사다리 타기 🎄</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">혈액형 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, blood.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 장면 시간 t까지 진행.
+// 판은 날짜로만 정해진다(pickSeed): 사다리 가로대 + 상자 4개의 숨은 등수 → 같은 날이면 웹·릴스·공유 링크 모두 같은 결과.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210, LT=268, LB=512, BOXY=566, SP=190, WAIT_S=.45, LV=8;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const BT=['A','B','O','AB'], BC=['#ff5a6a','#4f8cff','#2fc27a','#b07bff'], N=4;
+const X=i=>66+i*76;
+// 선물 (1등 → 4등). 꼴찌까지 전부 좋은 것 (솔로탈출: 모두 좋은 결과일 때 공유가 붙었다)
+const GIFT=[['💎','2027 대박 상자','제일 큰 상자, 하는 일마다 대박'],['✈️','여행 가는 해','떠나는 곳마다 좋은 일이 생긴다'],
+  ['☕','1년 치 커피 쿠폰급 여유','매일 한 잔씩 여유가 생기는 해'],['🧦','양말 속 비상금','작지만 꼭 필요할 때 나온다']];
+const OPEN=[.3,1.5,2.7,4.4], PODIUM_S=6.6, TABLE_S=4.6, HOLD_S=PODIUM_S+TABLE_S+.4; // done 뒤 4등·3등·2등·1등 상자 여는 시각
+console.assert(GIFT.length===N&&BT.length===N,'줄 수와 선물 수가 안 맞음');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+
+let rungs, RK, paths, cur, d, state, simT, phT, doneT, EV, MINE=[], parts, arrived, opened, fx=true;
+const ev=(type,extra={})=>EV.push({type,t:+simT.toFixed(4),...extra});
+// 사다리 만들기: 높이 LV칸, 같은 높이에서 이어진 가로대 금지, 칸마다 가로대 2개 이상
+function build(){
+  rungs=[]; const step=(LB-LT)/LV;
+  for(let lv=0;lv<LV;lv++){let prev=false;
+    for(let gp=0;gp<N-1;gp++){if(!prev&&rnd()<.55){rungs.push({gp,y:LT+(lv+.5)*step+(rnd()-.5)*step*.45,seen:0});prev=true}else prev=false}}
+  for(let gp=0;gp<N-1;gp++)while(rungs.filter(q=>q.gp===gp).length<2)
+    for(let lv=0;lv<LV;lv++){const y=LT+(lv+.5)*step;if(!rungs.some(q=>Math.abs(q.gp-gp)<=1&&Math.abs(q.y-y)<step*.6)){rungs.push({gp,y,seen:0});break}
+      if(lv===LV-1)return false}
+  rungs.sort((a,b)=>a.y-b.y);
+  RK=[0,1,2,3]; for(let i=N-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[RK[i],RK[j]]=[RK[j],RK[i]]} // RK[상자 칸] = 선물 등수(0=1등)
+  paths=BT.map((_,i)=>{let col=i,len=0;const pts=[[X(col),LT-16]],turns=[];
+    const go=(x,y)=>{const p=pts[pts.length-1];len+=Math.abs(x-p[0])+Math.abs(y-p[1]);pts.push([x,y])};
+    rungs.forEach((q,r)=>{if(q.gp===col||q.gp===col-1){go(X(col),q.y);turns.push({at:len,r});col+=q.gp===col?1:-1;go(X(col),q.y)}});
+    go(X(col),BOXY-28);return {pts,turns,len,end:col}});
+  return true;
+}
+function reset(sd,mine=[]){
+  seed=sd; MINE=mine; while(!build()); // 드물게 가로대를 못 채우면 이어지는 난수로 다시
+  cur=0; d=0; simT=0; phT=0; doneT=0; EV=[]; parts=[]; arrived={}; opened=0; state='run'; ev('start',{i:0});
+}
+const rankOf=i=>RK[paths[i].end];
+function burst(x,y,c,n,sp){if(!fx)return;for(let j=0;j<n;j++){const a=rnd2()*Math.PI*2,v=sp*(.3+rnd2()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.4+rnd2()*.5,r:1+rnd2()*1.8})}}
+let vseed=7; const rnd2=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(판 난수와 분리)
+function headPos(p,dist){let left=dist;for(let j=1;j<p.pts.length;j++){const a=p.pts[j-1],b=p.pts[j],s=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+  if(left<=s){const t=s?left/s:0;return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}left-=s}return p.pts[p.pts.length-1]}
+function step(){
+  simT+=DT; phT+=DT;
+  if(state==='run'){const p=paths[cur]; d+=SP*DT;
+    for(const tu of p.turns)if(tu.at<=d&&!rungs[tu.r].seen){rungs[tu.r].seen=simT;ev('turn',{i:cur,r:tu.r});const q=rungs[tu.r];burst((X(q.gp)+X(q.gp+1))/2,q.y,'#ffffff',10,60)}
+    if(d>=p.len){d=p.len;arrived[p.end]=cur;ev('arrive',{i:cur,box:p.end});burst(X(p.end),BOXY,BC[cur],16,90);state='wait';phT=0}
+  } else if(state==='wait'&&phT>=WAIT_S){
+    if(cur===N-1){state='done';doneT=0;ev('done')} else {cur++;d=0;state='run';ev('start',{i:cur})}
+  } else if(state==='done'){doneT+=DT;
+    while(opened<N&&doneT>=OPEN[opened]){const rank=N-1-opened,box=RK.indexOf(rank);ev('open',{rank,box,i:arrived[box]});
+      burst(X(box),BOXY-10,rank===0?'#ffd166':'#fff4c2',rank===0?40:18,rank===0?170:100);opened++}}
+  if(fx){for(const p of parts){p.life+=DT;p.x+=p.vx*DT;p.y+=p.vy*DT;p.vy+=60*DT;p.vx*=.98}parts=parts.filter(p=>p.life<p.max)}
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c,r=Math.min(h/2,w/2)){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+function poly(pts,c,w,a=1){ctx.globalAlpha=a;ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineJoin=ctx.lineCap='round';ctx.beginPath();pts.forEach((q,j)=>j?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.stroke();ctx.globalAlpha=1}
+function upto(p,dist){const out=[p.pts[0]];let left=dist;for(let j=1;j<p.pts.length;j++){const a=p.pts[j-1],b=p.pts[j],s=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
+  if(left>=s){out.push(b);left-=s}else{const t=s?left/s:0;out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);break}}return out}
+// 똑같이 포장된 선물 상자 (lid: 0 닫힘 → 1 열림)
+function box(x,y,s,lid){
+  const w=52*s,h=40*s;
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y+h/2+3,w*.55,5*s,0,0,7);ctx.fill();
+  const g=ctx.createLinearGradient(0,y-h/2,0,y+h/2);g.addColorStop(0,'#e8344b');g.addColorStop(1,'#a8152b');ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,4*s);ctx.fill();
+  ctx.fillStyle='#ffd166';ctx.fillRect(x-4*s,y-h/2,8*s,h);
+  ctx.save();ctx.translate(x+lid*14*s,y-h/2-lid*30*s);ctx.rotate(lid*.5);
+  ctx.fillStyle='#c91f37';ctx.beginPath();ctx.roundRect(-w/2-4*s,-11*s,w+8*s,12*s,3*s);ctx.fill();ctx.fillStyle='#ffd166';ctx.fillRect(-4*s,-11*s,8*s,12*s);
+  ctx.strokeStyle='#ffd166';ctx.lineWidth=4*s;ctx.beginPath();ctx.ellipse(-8*s,-15*s,8*s,5*s,-.4,0,7);ctx.stroke();ctx.beginPath();ctx.ellipse(8*s,-15*s,8*s,5*s,.4,0,7);ctx.stroke();
+  ctx.restore();
+}
+function badge(i,x,y,r){circ(x,y,r+2,'rgba(255,255,255,.9)');circ(x,y,r,BC[i]);txt(BT[i],x,y+1,F(900,BT[i].length>1?r*.8:r*1.05),'#fff')}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  // 눈 오는 밤 + 아래 눈밭
+  const g=ctx.createLinearGradient(0,TOP,0,VH);g.addColorStop(0,'#132456');g.addColorStop(1,'#29407f');ctx.fillStyle=g;ctx.fillRect(0,TOP,W,VH-TOP);
+  ctx.fillStyle='#e9f1ff';ctx.beginPath();ctx.moveTo(0,BOXY+6);for(let x=0;x<=W;x+=20)ctx.lineTo(x,BOXY+6+Math.sin(x*.05)*3);ctx.lineTo(W,VH);ctx.lineTo(0,VH);ctx.fill();
+  // 세로줄 (사탕 지팡이)
+  for(let i=0;i<N;i++){poly([[X(i),LT-16],[X(i),BOXY-28]],'#f4f7ff',5);ctx.save();ctx.beginPath();ctx.rect(X(i)-3,LT-16,6,BOXY-28-LT+16);ctx.clip();
+    for(let y=LT-16;y<BOXY;y+=16){ctx.strokeStyle='rgba(226,56,77,.75)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(X(i)-4,y);ctx.lineTo(X(i)+4,y+6);ctx.stroke()}ctx.restore()}
+  // 눈에 덮인 가로대: 지나간 것만 드러남
+  for(const q of rungs)if(q.seen){const a=Math.min(1,(simT-q.seen)/.25),x1=X(q.gp),x2=X(q.gp+1);
+    poly([[x1,q.y],[x2,q.y]],'#ffd166',5,a);ctx.globalAlpha=a;pill(x1+6,q.y-6,x2-x1-12,4,'#ffffff');ctx.globalAlpha=1}
+  // 지나간 길
+  for(let i=0;i<N;i++){const p=paths[i];if(i<cur||(state==='wait'||state==='done')&&i<=cur)poly(p.pts,BC[i],4.5,.85);else if(i===cur&&state==='run')poly(upto(p,d),BC[i],6)}
+  // 내려오는 썰매 불빛
+  if(state==='run'){const [hx,hy]=headPos(paths[cur],d);ctx.globalAlpha=.35+.15*Math.sin(simT*14);circ(hx,hy,16,BC[cur]);ctx.globalAlpha=1;circ(hx,hy,8,'#fff');circ(hx,hy,5.5,BC[cur]);emo('🛷',hx+15,hy-15,20)}
+  // 위: 혈액형 배지
+  for(let i=0;i<N;i++){const act=state==='run'&&i===cur,bob=act?Math.sin(simT*10)*2:0;badge(i,X(i),240+bob,act?19:16);
+    if(MINE.includes(i)){const me=i===MINE[0];pill(X(i)-14,214,28,14,'#ffd166');txt(me?'나':'친구',X(i),221.5,F(900,me?9:8),'#141c36')}}
+  // 아래: 상자
+  for(let c=0;c<N;c++){const k=N-1-RK[c],op=state==='done'&&doneT>=OPEN[k]?Math.min(1,(doneT-OPEN[k])/.3):0,
+    hot=state==='done'&&opened<N&&RK.indexOf(N-1-opened)===c&&doneT>OPEN[opened]-.7?Math.sin(doneT*40)*2*(RK[c]===0?1.6:1):0;
+    box(X(c)+hot,BOXY+14,1+(RK[c]===0?.25*op:0),op);
+    if(arrived[c]!==undefined){const i=arrived[c];pill(X(c)-15,BOXY+30,30,17,BC[i]);txt(BT[i]+'형',X(c),BOXY+39,F(900,10),'#fff')}
+    if(op>0){const r=RK[c];emo(GIFT[r][0],X(c),BOXY-14-22*op,22+(r===0?10:0)*op);ctx.globalAlpha=op;pill(X(c)-17,BOXY-58-22*op,34,16,r===0?'#ffd166':'#fff');txt(r+1+'등',X(c),BOXY-50-22*op,F(900,11),'#141c36');ctx.globalAlpha=1}}
+  for(const p of parts){ctx.globalAlpha=Math.max(0,1-p.life/p.max);circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  // 눈송이 (시간만으로 정해지는 위치)
+  for(let j=0;j<46;j++){const h=hash('f'+j),sp=14+(h>>>5)%14,y=TOP+(((h>>>9)%430)+simT*sp)%(VH-TOP),x=(h%W)+Math.sin(simT*.9+j)*7;circ(x,y,.8+((h>>>3)%3)*.5,'rgba(255,255,255,.7)')}
+  // 위 헤더 (밤하늘). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#081028');hg.addColorStop(1,'#1c2f66');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  for(let j=0;j<40;j++){const h=hash('s'+j);ctx.globalAlpha=.3+.5*((h>>>4)%10)/10;circ(h%W,(h>>>10)%(TOP-20),.6+((h>>>3)%3)*.4,'#fff')}ctx.globalAlpha=1;
+  if(!REEL){txt('🎁 크리스마스 혈액형 사다리',W/2,40,F(900,20),'#fff');
+    txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 판 · 산타의 2027 선물`,W/2,68,F(700,12),'#cfe0ff');
+    if(MINE.length&&state!=='done'){const m=MINE[0],a=Object.values(arrived).includes(m);
+      txt(a?`${BT[m]}형 상자 도착! 상자는 마지막에 열려요`:state==='run'&&cur===m?`${BT[m]}형 내려가는 중…`:`내 혈액형 ${BT[m]}형 차례를 기다리는 중`,W/2,128,F(900,16),'#ffd166','center',4)}}
+  if(state==='done') drawDone();
+}
+function drawDone(){
+  const tab=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(opened>0&&tab<1){ // 방금 연 상자 카드 (사다리 위)
+    const j=opened-1,rank=N-1-j,box_=RK.indexOf(rank),i=arrived[box_],p=Math.min(1,(doneT-OPEN[j])/.25),big=rank===0;
+    ctx.globalAlpha=(1-tab)*.7;ctx.fillStyle='#081028';ctx.fillRect(0,TOP,W,BOXY-TOP-60);
+    ctx.globalAlpha=(1-tab)*p;const cy=380,h=big?150:120;pill(24,cy-h/2,W-48,h,big?'#ffd166':'#f6f9ff',18);
+    pill(42,cy-h/2+14,58,24,BC[i]);txt(BT[i]+'형',71,cy-h/2+26.5,F(900,14),'#fff');
+    txt(`${rank+1}등 선물`,W-44,cy-h/2+26,F(900,15),big?'#7a5200':'#3a4f86','right');
+    emo(GIFT[rank][0],72,cy+16,big?46:38);
+    ctx.font=F(900,big?22:19);const nw=ctx.measureText(GIFT[rank][1]).width,fs=Math.min(big?22:19,(big?22:19)*(W-160)/nw);
+    txt(GIFT[rank][1],112,cy+(big?6:4),F(900,fs),'#141c36','left');txt(GIFT[rank][2],112,cy+(big?34:30),F(800,11.5),big?'#5a4300':'#4a5a80','left');
+    ctx.globalAlpha=1}
+  if(tab>0){ // 4줄 결과표
+    ctx.globalAlpha=tab;ctx.fillStyle='rgba(8,14,36,.95)';ctx.fillRect(0,TOP,W,VH-TOP);
+    txt('산타의 2027 선물 순위',W/2,TOP+30,F(900,17),'#ffd166');
+    for(let r=0;r<N;r++){const i=arrived[RK.indexOf(r)],y=TOP+56+r*88,me=MINE.includes(i);
+      pill(12,y,W-24,78,me?'#fff':r===0?'#ffd166':'rgba(255,255,255,.1)',16);const ink=me||r===0?'#141c36':'#fff';
+      txt(r+1+'등',40,y+39,F(900,18),me||r===0?'#141c36':'#9fb1d9');badge(i,88,y+39,20);emo(GIFT[r][0],136,y+39,30);
+      ctx.font=F(900,17);const nw=ctx.measureText(GIFT[r][1]).width;
+      txt(GIFT[r][1],162,y+28,F(900,Math.min(17,17*(W-182)/nw)),ink,'left');txt(GIFT[r][2],162,y+53,F(800,11.5),me||r===0?'#4a5a80':'#cfe0ff','left')}
+    txt('꼴찌 선물도 꼭 필요한 선물 · 친구 혈액형도 찾아봐',W/2,VH-22,F(800,11),'#ffd166');
+    ctx.globalAlpha=1;
+  }
+  if(!REEL&&MINE.length&&tab>0){const m=MINE[0],r=rankOf(m);txt(`내 ${BT[m]}형 2027 선물 ${r+1}등! ${GIFT[r][0]}`,W/2,116,F(900,20),'#ffd166','center',4);
+    txt(GIFT[r][1]+' · '+GIFT[r][2],W/2,146,F(800,12),'#fff','center',3);
+    const fr=FRIENDS.map(i=>`${BT[i]}형 ${rankOf(i)+1}등`).join(' · ');if(fr)txt('친구·가족 '+fr,W/2,172,F(800,12),'#cfe0ff','center',3)}
+}
+
+/* ---------- 판 고르기: 날짜마다 후보 K판 중 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const K=40;
+function evalBoard(sd){reset(sd);const tn=paths.map(p=>p.turns.length),win=RK.indexOf(0),wi=paths.findIndex(p=>p.end===win);
+  return {sd,rungs:rungs.length,turns:tn,win:wi,len:paths.reduce((s,p)=>s+p.len,0)/SP,fixed:paths.filter((p,i)=>p.end===i).length,order:[0,1,2,3].map(r=>paths.findIndex(p=>p.end===RK.indexOf(r)))}}
+function pickSeed(dd){
+  let best=null;
+  for(let j=0;j<K;j++){const r=evalBoard(hash(dd+'|blood|'+j));
+    // 1등이 마지막 줄(AB)이 아님 · 제자리로 떨어지는 줄 없음 · 가로대 10개 이상 · 줄마다 3번 이상 꺾임 · 전체 길이 적당
+    const score=(r.win===3?6:0)+r.fixed*3+Math.max(0,11-r.rungs)+r.turns.reduce((s,t)=>s+Math.max(0,3-t),0)+Math.abs(r.len-16)/4;
+    if(!best||score<best.score)best={...r,score}}
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=dt=>`${dt.getFullYear()}${String(dt.getMonth()+1).padStart(2,'0')}${String(dt.getDate()).padStart(2,'0')}`;
+let day=window.DAY||ymd(new Date()), ME=-1, FRIENDS=[];
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),gn=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);gn.gain.setValueAtTime(v,ac.currentTime);gn.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(gn).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='start')tone(1320,.05,.25,'sine',1568);if(e.type==='turn')tone(900,.06,.06,'square',700);
+  if(e.type==='arrive')tone(660,.08,.2);if(e.type==='open')(e.rank===0?[523,659,784,1047]:[784]).forEach((f,j)=>setTimeout(()=>tone(f,.1,.35),j*110))}}
+const seeds={}; const board=dd=>seeds[dd]??=pickSeed(dd);
+const typeIdx=v=>BT.indexOf(String(v).trim().toUpperCase());
+function renderForm(){
+  $('me').innerHTML=BT.map((b,i)=>`<button type="button" aria-pressed="${i===ME}" data-i="${i}">${b}형</button>`).join('');
+  $('frb').innerHTML=BT.map((b,i)=>`<button type="button" data-i="${i}" aria-label="친구 ${b}형 추가">+${b}</button>`).join('');
+  $('fr').innerHTML=FRIENDS.length?'친구·가족: '+FRIENDS.map(i=>BT[i]+'형').join(', ')+' <button type="button" id="clr">지우기</button>':'';
+  if(FRIENDS.length)$('clr').onclick=()=>{FRIENDS=[];renderForm()};
+}
+function start(){
+  if(ME<0){$('err').textContent='내 혈액형을 골라 주세요';return}
+  $('err').textContent='';try{localStorage.setItem('blood-me',BT[ME])}catch(e){}
+  reset(board(day).sd,[...new Set([ME,...FRIENDS])]);heard=0;form.style.display='none';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?b=A,O&d=20261209 → 같은 날짜 판, 받은 사람 화면엔 "친구(A형)는 2027 선물 ○등! 너는?"
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({b:[ME,...FRIENDS].map(i=>BT[i]).join(','),d:day});
+  const done=state==='done'&&doneT>PODIUM_S, r=done?rankOf(ME):0;
+  const text=done?`크리스마스 혈액형 사다리에서 내 ${BT[ME]}형 2027 선물 ${r+1}등! ${GIFT[r][0]} ${GIFT[r][1]}\n너는 몇 등이야?`:'크리스마스 혈액형 사다리: 산타가 내 혈액형에 놓고 갈 2027 선물은?';
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=(q.get('b')||'').split(',').map(typeIdx).filter(i=>i>=0).slice(0,4);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent.length){const bd=board(day),r=bd.order.indexOf(sent[0]);
+    $('banner').textContent=`친구(${BT[sent[0]]}형)는 2027 선물 ${r+1}등! 너는?`;$('banner').hidden=false;FRIENDS=sent.slice(0,3)}
+  try{const v=typeIdx(localStorage.getItem('blood-me')||'');if(v>=0&&!sent.length)ME=v}catch(e){}
+  renderForm();
+  $('me').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ME=+b.dataset.i;$('err').textContent='';renderForm()});
+  $('frb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(FRIENDS.length<3)FRIENDS.push(+b.dataset.i);renderForm()});
+  $('go').onclick=start;
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());$('banner').hidden=true};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(board(day).sd); state='idle'; // 입력 화면 뒤에는 빈 사다리
+  let last=performance.now(), acc=0;
+  const loop=now=>{acc+=Math.min(.05,(now-last)/1000);last=now;
+    if(form.style.display==='none'&&state!=='idle')while(acc>=DT){step();acc-=DT}else acc=0;
+    sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const best=pickSeed(day);
+  fx=false;reset(best.sd);while(!(state==='done'&&doneT>=HOLD_S))step();fx=true;
+  const order=[0,1,2,3].map(r=>arrived[RK.indexOf(r)]);
+  console.assert(order.join()===best.order.join(),'같은 시드인데 순위가 다름');
+  window.PICK={day,sd:best.sd,win:BT[best.win],rungs:best.rungs,turns:best.turns.join(','),score:+best.score.toFixed(2)};
+  window.DUR=+simT.toFixed(3); window.EVENTS=EV.slice(); window.HOLD=HOLD_S; window.ORDER=order.map(i=>BT[i]); window.OPEN=OPEN; window.PODIUM=PODIUM_S;
+  reset(best.sd);
+  window.frame=t=>{while(simT<t-1e-9)step();draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
