@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>초성 짝꿍 추첨 · 내 이름 초성의 2027 찰떡 짝은?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 추첨기 안 자음 공 14개가 두 개씩 튀어나와 짝이 되고, 끝까지 남은 두 공이 1위 짝 */
+:root{--bg:#120f2a;--panel:#261f4d;--line:#4a3f86;--ink:#f6f3ff;--muted:#b6acdf;--gold:#ffd166;--accent:#ff4f8b;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:16px;text-align:center;
+  background:rgba(14,10,34,.95);border-radius:14px;box-sizing:border-box;overflow:auto}
+.form h1{margin:0;font-size:23px;font-weight:900}
+.form p{margin:0;color:#e4dcff;font-size:13px;font-weight:700;line-height:1.5}
+.form .lbl{font-size:13px;font-weight:900;color:var(--gold);margin-top:6px}
+.form .row{display:flex;gap:8px;justify-content:center;align-items:center}
+.form input,.form select{height:44px;box-sizing:border-box;text-align:center;font:inherit;font-weight:900;font-size:17px;border-radius:14px;border:2px solid var(--line);background:#1c1740;color:#fff}
+.form input{width:120px}.form select{width:74px}
+.form .add{font-size:12px;padding:6px 12px}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="초성 짝꿍 추첨 화면. 추첨기 안 자음 공이 두 개씩 나와 짝이 되고, 끝까지 남은 두 공이 1위 짝이에요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🎱 초성 짝꿍 추첨</h1>
+  <p>추첨기 안 자음 공 14개가 두 개씩 나와 짝이 돼요<br><b>끝까지 남은 두 공이 2027 찰떡 1위 짝!</b></p>
+  <div class="lbl">내 이름</div>
+  <div class="row"><input id="n0" maxlength="6" placeholder="김민지" aria-label="내 이름" autocomplete="off"><select id="c0" aria-label="내 초성"></select></div>
+  <div class="lbl">친구·그 사람 (선택, 최대 3명)</div>
+  <div id="fr"></div>
+  <button class="add" id="add" type="button">+ 사람 추가</button>
+  <div class="note">초성 = 성 빼고 이름 첫 글자 (김민지 → 민 → ㅁ)<br>쌍자음은 기본 자음으로 (ㄲ → ㄱ). 다르면 직접 골라요<br>같은 날엔 누구나 같은 추첨 · 이름은 저장하지 않아요</div>
+  <div class="err" id="err" role="alert"></div>
+  <button class="primary" id="go">추첨기 돌리기 🎰</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">다시 하기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, chosung.js가 window.REEL·window.DAY를 넣음): 7위 짝부터 차례로 나오고, 끝까지 남은 두 공 = 1위. frame(t)로 1/30초씩 앞으로만 진행.
+// 짝 7개 = 날짜 시드(그날 모두 같은 추첨, 릴스 결과 = 올린 날 웹 결과). 공 물리는 보기용이라 결과에 영향 없음.
+const REEL=!!window.REEL;
+const W=360,VH=640,S=3,DT=1/120,TOP=210,CX=W/2,DX=180,DY=436,DR=118,BR=19,G=700;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const J='ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'.split('');
+const COLS=['#ff595e','#ff924c','#f4b400','#8ac926','#2ec4b6','#1982c4','#4361ee','#7b2cbf','#b5179e','#f72585','#e85d04','#2a9d8f','#d00000','#6a994e'];
+// 등수별 짝 이름 (0 = 1위). 7위도 좋은 말 (꼴찌 없음)
+const LINES=[['💘','2027 찰떡 짝'],['🎄','크리스마스에 연락 올 짝'],['🍀','서로 운 올려 주는 짝'],['😂','같이 있으면 웃긴 짝'],
+  ['🤫','말 안 해도 아는 짝'],['🍚','밥 친구 짝'],['🤜','티격태격 찐친 짝']];
+const BASE=[99,94,90,86,81,76,71];
+const COMMON='ㅅㅈㅁㅎㅇㄱ';
+console.assert(J.length===14&&COLS.length===14&&LINES.length===7);
+
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+const mk=sd=>()=>{sd|=0;sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림·물리용 난수
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const today=()=>{const d=new Date();return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`};
+const dayLabel=d=>`${+d.slice(4,6)}/${+d.slice(6)}`;
+// 그날의 짝 7개: P[k] = {a,b,pct}, k = 등수(0 = 1위). 나오는 순서는 7위 → 1위.
+// 시드 40개 중 1위 짝에 흔한 초성(ㅅㅈㅁㅎㅇㄱ)이 들어간 첫 판 (많은 사람이 "내 거다" 하게)
+function pairs(day){
+  for(let k=0;k<40;k++){const r=mk(hash(`chosung|${day}|${k}`)),p=[...Array(14).keys()];
+    for(let i=13;i>0;i--){const j=Math.floor(r()*(i+1));[p[i],p[j]]=[p[j],p[i]]}
+    const P=BASE.map((v,i)=>({a:p[i*2],b:p[i*2+1],pct:i?v+Math.floor(r()*3)-1:v}));
+    if(COMMON.includes(J[P[0].a])||COMMON.includes(J[P[0].b]))return P}
+  throw new Error('판 없음');
+}
+{const P=pairs('20261210'),all=P.flatMap(x=>[x.a,x.b]);console.assert(new Set(all).size===14&&P.every((x,i)=>!i||x.pct<P[i-1].pct),'짝 이상')}
+const rankOf=(P,i)=>P.findIndex(x=>x.a===i||x.b===i);
+const mate=(P,i)=>{const x=P[rankOf(P,i)];return x.a===i?x.b:x.a};
+// 두 초성 점수: 오늘 짝이면 그 짝 점수, 아니면 58~85 (같은 날·같은 초성이면 같은 점수)
+const score=(day,P,i,j)=>{const k=rankOf(P,i);if(mate(P,i)===j)return P[k].pct;return 58+hash(day+'|'+[J[i],J[j]].sort().join(''))%28};
+// 이름 → 초성 번호 (성 빼고 이름 첫 글자, 쌍자음은 기본 자음). 한글이 아니면 -1
+const CHO=[0,0,1,2,2,3,4,5,5,6,6,7,8,8,9,10,11,12,13];
+function initial(name){const h=[...name].filter(c=>c>='가'&&c<='힣');if(!h.length)return -1;const c=h[h.length>=2?1:0];return CHO[Math.floor((c.codePointAt(0)-0xAC00)/588)]}
+console.assert(J[initial('김민지')]==='ㅁ'&&J[initial('박쑥')]==='ㅅ'&&J[initial('이')]==='ㅇ'&&initial('abc')===-1,'초성 이상');
+
+let balls,P,T,vt,acc,stir,cur,plan,EV,filled,parts,flakes,shake,doneT,head,spin;
+const ev=(type,extra={})=>EV.push({type,t:+vt.toFixed(3),...extra});
+function reset(day,steps){
+  P=pairs(day); vseed=hash(day)%2147483646+1;
+  balls=J.map((_,i)=>({i,x:DX-75+(i%6)*30+vr()*4,y:DY+70-Math.floor(i/6)*34,vx:0,vy:0,in:true}));
+  vt=0;acc=0;stir=0;spin=0;EV=[];plan=steps;cur=null;filled=Array(7).fill(-9);parts=[];shake=0;doneT=-1;head='';
+  flakes=Array.from({length:46},()=>({x:vr()*W,y:vr()*VH,s:.8+vr()*1.8,v:12+vr()*22,p:vr()*7}));
+}
+function burst(x,y,c,n,sp,heart){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.3,c,life:0,max:.5+vr()*.7,r:1.2+vr()*2,heart})}}
+// 공 물리: 중력 + 바닥에서 부는 바람(소용돌이 + 위로 튀기기) + 원통 벽 + 공끼리 충돌
+function physics(){
+  const R=DR-BR-3;
+  for(const c of balls){if(!c.in)continue;
+    c.vy+=G*DT;
+    if(stir>0){const dx=c.x-DX,dy=c.y-DY,d=Math.hypot(dx,dy)||1;c.vx+=-dy/d*480*stir*DT;c.vy+=dx/d*480*stir*DT;
+      if(c.y>DY+25&&vr()<.04*stir){c.vy=-(280+vr()*260)*stir;c.vx+=(vr()-.5)*260}}
+    c.vx*=.998;c.vy*=.998;c.x+=c.vx*DT;c.y+=c.vy*DT;
+    const dx=c.x-DX,dy=c.y-DY,d=Math.hypot(dx,dy);
+    if(d>R){const nx=dx/d,ny=dy/d;c.x=DX+nx*R;c.y=DY+ny*R;const vn=c.vx*nx+c.vy*ny;if(vn>0){c.vx-=1.6*vn*nx;c.vy-=1.6*vn*ny;c.vx*=.96}}
+  }
+  for(let i=0;i<14;i++)for(let j=i+1;j<14;j++){const p=balls[i],q=balls[j];if(!p.in||!q.in)continue;
+    const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy);if(d>=BR*2||d===0)continue;
+    const nx=dx/d,ny=dy/d,o=(BR*2-d)/2;p.x-=nx*o;p.y-=ny*o;q.x+=nx*o;q.y+=ny*o;
+    const vn=(q.vx-p.vx)*nx+(q.vy-p.vy)*ny;if(vn<0){const k=-.9*vn;p.vx-=k*nx;p.vy-=k*ny;q.vx+=k*nx;q.vy+=k*ny}}
+}
+// 단계: {t, type:'stir'|'pair'|'final'|'done', ...}. 시간이 되면 시작
+const HOLE={x:DX,y:DY-DR+4}, CARD={x:CX,y:440}, BALL_L={x:CX-72,y:420}, BALL_R={x:CX+72,y:420};
+const SB=k=>k?{x:-30,g:28,r:9}:{x:-48,g:36,r:11};
+function slotPos(k){const r=6-k;if(r<4)return {x:8+r*88,y:218,w:84,h:40};return {x:8+(r-4)*88,y:264,w:k?84:172,h:40}} // 7위~4위 / 3위·2위·1위(넓게)
+function advance(dt){
+  if(cur&&vt-cur.t0>=cur.d-1e-6){filled[cur.k]=vt;ev('slot',{k:cur.k});cur=null}
+  while(plan.length&&plan[0].t<=vt+1e-6){const s=plan.shift();
+    if(s.type==='stir'){stir=s.amp;if(s.drum)ev('drum')}
+    else if(s.type==='pair'||s.type==='final'){const x=P[s.k];cur={...s,t0:vt,A:{...balls[x.a]},B:{...balls[x.b]},carded:0,meet:0};balls[x.a].in=false;if(s.type==='final'){balls[x.b].in=false;stir=0}ev(s.type,{k:s.k,a:J[x.a],b:J[x.b]})}
+    else if(s.type==='done'){cur=null;doneT=0;ev('done')}}
+  acc+=dt;while(acc>=DT-1e-9){acc-=DT;physics()}
+  spin+=stir*dt*3;
+  if(cur){const e=vt-cur.t0,d=cur.d,x=P[cur.k];
+    if(cur.type==='pair'){
+      if(balls[x.b].in&&e>=.17*d){cur.B={...balls[x.b]};balls[x.b].in=false;ev('popB',{k:cur.k})}
+      if(!cur.carded&&e>=.37*d){cur.carded=1;ev('card',{k:cur.k});burst(CARD.x,CARD.y-20,COLS[x.a],18,110,true);shake=.2}}
+    else{if(!cur.meet&&e>=.25*d){cur.meet=1;ev('meet');burst(CX,BALL_L.y,'#ff5d8f',36,190,true);shake=.3}
+      if(!cur.carded&&e>=.3*d){cur.carded=1;ev('card',{k:0});burst(CARD.x,CARD.y,'#ffd166',60,230,false)}}
+  }
+  if(doneT>=0)doneT+=dt;
+  shake=Math.max(0,shake-dt);
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.95;p.vy=p.vy*.95+60*dt}
+  parts=parts.filter(p=>p.life<p.max);
+  for(const f of flakes){f.y+=f.v*dt;if(f.y>VH)f.y=-4}
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(14,10,34,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rrect(x,y,w,h,r,c){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+function heart(x,y,s,c){ctx.save();ctx.translate(x,y);ctx.scale(s/16,s/16);ctx.beginPath();ctx.moveTo(0,5);ctx.bezierCurveTo(-14,-4,-6,-14,0,-6);ctx.bezierCurveTo(6,-14,14,-4,0,5);ctx.fillStyle=c;ctx.fill();ctx.restore()}
+function star(x,y,r,c){ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+const easeBack=t=>1+2.2*Math.pow(t-1,3)+1.2*Math.pow(t-1,2), ease=t=>t*t*(3-2*t);
+const MINE=()=>window.MINE||[];
+// 자음 공: 색 공 + 반짝이 + 큰 자음(지름의 60% 이상). 내 초성이면 금색 테두리
+function ball(i,x,y,r){
+  const g=ctx.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.25,COLS[i]);g.addColorStop(1,COLS[i]);
+  circ(x,y,r,g);ctx.lineWidth=Math.max(1,r*.08);ctx.strokeStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+  if(MINE().includes(i)){ctx.lineWidth=Math.max(2,r*.16);ctx.strokeStyle='#ffd166';ctx.beginPath();ctx.arc(x,y,r+ctx.lineWidth/2,0,7);ctx.stroke()}
+  txt(J[i],x,y+r*.06,F(900,r*1.3),'#fff','center',Math.max(2,r*.22),'rgba(20,10,40,.55)');
+}
+function machine(){
+  const sx=shake>0?Math.sin(vt*90)*2.5*shake/.3:0;ctx.save();ctx.translate(sx,0);
+  // 받침 (아래에서 바람이 나오는 통)
+  rrect(DX-70,DY+DR-6,140,58,16,'#c1121f');rrect(DX-70,DY+DR-6,140,8,4,'#ffd166');rrect(DX-90,DY+DR+48,180,14,7,'#8d0b17');
+  for(let k=0;k<5;k++)rrect(DX-50+k*22,DY+DR+12,10,26,5,'rgba(0,0,0,.25)');
+  txt('2027',DX+46,DY+DR+28,F(900,10),'#ffd166');
+  // 유리 통
+  const g=ctx.createRadialGradient(DX-40,DY-50,10,DX,DY,DR);g.addColorStop(0,'rgba(230,240,255,.2)');g.addColorStop(1,'rgba(150,140,240,.14)');
+  circ(DX,DY,DR,g);
+  // 바람 줄기
+  if(stir>0){ctx.globalAlpha=.18*Math.min(1,stir);for(let k=0;k<3;k++){const y=DY+DR-20-((vt*260+k*60)%140);rrect(DX-30+k*24,y,6,26,3,'#e8f1ff')}ctx.globalAlpha=1}
+  ctx.restore();
+}
+function glassTop(){
+  const sx=shake>0?Math.sin(vt*90)*2.5*shake/.3:0;ctx.save();ctx.translate(sx,0);
+  ctx.lineWidth=3;ctx.strokeStyle='rgba(235,240,255,.8)';ctx.beginPath();ctx.arc(DX,DY,DR,0,7);ctx.stroke();
+  ctx.lineWidth=5;ctx.strokeStyle='rgba(255,255,255,.3)';ctx.beginPath();ctx.arc(DX,DY,DR-12,Math.PI*1.12,Math.PI*1.42);ctx.stroke();
+  // 위 배출구 + 별
+  rrect(DX-24,DY-DR-14,48,20,9,'#c1121f');rrect(DX-24,DY-DR-14,48,5,3,'#ffd166');circ(DX,DY-DR-4,7,'#2a0610');
+  ctx.save();ctx.translate(DX+40,DY-DR-4);ctx.rotate(Math.sin(vt*2)*.15);star(0,0,10,'#ffd166');ctx.restore();
+  ctx.restore();
+}
+// 위쪽 짝 칸 7개 (7위 → 1위)
+function slots(){
+  for(let k=6;k>=0;k--){const s=slotPos(k),on=filled[k]>-9,x=P[k],top=k===0,pop=clamp((vt-filled[k])/.3,0,1),sc=on?(pop<1?.8+.2*easeBack(pop):1):1;
+    const mine=on&&(MINE().includes(x.a)||MINE().includes(x.b));
+    ctx.save();ctx.translate(s.x+s.w/2,s.y+s.h/2);ctx.scale(sc,sc);
+    rrect(-s.w/2,-s.h/2,s.w,s.h,10,top&&on?'#ffd166':on?'#fffaf0':top?'rgba(255,209,102,.18)':'rgba(255,255,255,.09)');
+    if(mine){ctx.lineWidth=2.5;ctx.strokeStyle='#ff4f8b';ctx.beginPath();ctx.roundRect(-s.w/2,-s.h/2,s.w,s.h,10);ctx.stroke()}
+    txt(`${k+1}위`,-s.w/2+5,-s.h/2+8,F(800,8.5),on?'#7a6c9c':'#b6acdf','left');
+    if(!on)txt(top?'2027 찰떡 짝 ?':'?',0,4,F(900,top?13:15),'#ffd166');
+    else{const b=SB(k);ball(x.a,b.x,3,b.r);heart(b.x+b.g/2,4,b.r,'#ff4f8b');ball(x.b,b.x+b.g,3,b.r);
+      txt(x.pct+'%',s.w/2-5,4,F(900,top?18:13.5),top?'#c1121f':'#251a46','right')}
+    ctx.restore()}
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#090620');g.addColorStop(.35,'#1c1550');g.addColorStop(1,'#2b1f6b');ctx.fillStyle=g;ctx.fillRect(0,0,W,VH);
+  // 바닥 + 양옆 반짝이 전구
+  ctx.fillStyle='#e9e6ff';ctx.beginPath();ctx.moveTo(0,612);ctx.quadraticCurveTo(90,600,180,610);ctx.quadraticCurveTo(270,620,360,606);ctx.lineTo(360,640);ctx.lineTo(0,640);ctx.fill();
+  for(let k=0;k<9;k++){const y=330+k*30,on=(Math.floor(vt*4)+k)%2;circ(18,y,3.2,on?'#ffd166':'#7a5c2a');circ(W-18,y+15,3.2,on?'#7a5c2a':'#ff8fb5')}
+  machine();
+  ctx.save();ctx.beginPath();ctx.arc(DX,DY,DR-1,0,7);ctx.clip();
+  const sx=shake>0?Math.sin(vt*90)*2.5*shake/.3:0;
+  for(const c of balls)if(c.in)ball(c.i,c.x+sx,c.y,BR);
+  ctx.restore();
+  glassTop();
+  // 위 헤더 (밤하늘 + 눈). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#05031a');hg.addColorStop(1,'#1c1550');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  for(const f of flakes){ctx.globalAlpha=.5+.3*Math.sin(vt*2+f.p);circ(f.x+Math.sin(vt+f.p)*6,f.y,f.s,'#fff')}ctx.globalAlpha=1;
+  if(!REEL){txt('🎱 초성 짝꿍 추첨',CX,44,F(900,22),'#fff');txt(`${dayLabel(DAYV)} 오늘의 추첨 · 내 이름 초성의 2027 찰떡 짝은?`,CX,74,F(700,11.5),'#ddd6ff');
+    if(head)txt(head,CX,150,F(900,18),'#ffd166','center',4)}
+  slots();
+  if(cur)(cur.type==='pair'?pairAnim:finalAnim)(cur);
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;if(p.heart)heart(p.x,p.y,p.r*4,p.c);else circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  if(doneT>=0)summary(Math.min(1,doneT/.4));
+}
+// 공 하나 꺼내기: 통 위 배출구로 빨려 올라감 → 퐁 튀어 올라 카드 자리로
+function popBall(i,from,to,e,d){
+  const s1=.09*d,s2=.11*d;
+  if(e<s1){const k=ease(e/s1);ctx.save();ctx.beginPath();ctx.arc(DX,DY,DR-1,0,7);ctx.clip();ball(i,from.x+(HOLE.x-from.x)*k,from.y+(HOLE.y-from.y)*k,BR);ctx.restore();return}
+  const k=clamp((e-s1)/s2,0,1),x=HOLE.x+(to.x-HOLE.x)*k,y=HOLE.y+(to.y-HOLE.y)*k-Math.sin(k*Math.PI)*70;
+  ball(i,x,y,BR+(30-BR)*k);
+}
+function card(k,t,top){
+  const s=easeBack(t),ln=LINES[k];
+  ctx.save();ctx.translate(CARD.x,CARD.y);ctx.scale(s,s);ctx.globalAlpha=Math.min(1,t*2);
+  if(top){ctx.save();ctx.rotate(vt*.8);for(let q=0;q<12;q++){ctx.rotate(Math.PI/6);ctx.fillStyle='rgba(255,209,102,.2)';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-26,-250);ctx.lineTo(26,-250);ctx.fill()}ctx.restore()}
+  ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=18;rrect(-152,-82,304,164,24,top?'#fff4c2':'#fffaf0');ctx.shadowBlur=0;
+  rrect(-152,-82,304,9,5,top?'#ff4f8b':'#7b2cbf');
+  rrect(-138,-68,top?92:40,18,9,top?'#c1121f':'#251a46');txt(top?'1위 · 2027':`${k+1}위`,-138+(top?46:20),-59,F(900,10.5),'#fff');
+  heart(0,-20,top?30:22,'#ff4f8b');
+  txt(P[k].pct+'%',0,30,F(900,top?44:36),top?'#c1121f':'#251a46');
+  const f=F(800,Math.min(14,240/ln[1].length));ctx.font=f;const w=ctx.measureText(ln[1]).width,x0=-(w+20)/2;emo(ln[0],x0+8,62,15);txt(ln[1],x0+20,62,f,'#4a3f6c','left');
+  ctx.restore();
+}
+// 카드가 끝나면 공 두 개가 위쪽 칸으로 날아감
+function flyTo(k,A,B,e,d,f0){const t=ease(clamp((e-f0)/(d-f0),0,1)),s=slotPos(k),b=SB(k),bx=s.x+s.w/2+b.x;
+  ball(P[k].a,A.x+(bx-A.x)*t,A.y+(s.y+23-A.y)*t,30+(b.r-30)*t);ball(P[k].b,B.x+(bx+b.g-B.x)*t,B.y+(s.y+23-B.y)*t,30+(b.r-30)*t)}
+function pairAnim(c){
+  const e=c.t0===undefined?0:vt-c.t0,d=c.d,x=P[c.k],f0=.86*d;
+  if(e>=f0){flyTo(c.k,BALL_L,BALL_R,e,d,f0);return}
+  if(c.carded)card(c.k,clamp((e-.37*d)/.3,0,1),false);
+  popBall(x.a,c.A,BALL_L,e,d);
+  if(e>=.17*d)popBall(x.b,c.B,BALL_R,e-.17*d,d);
+}
+// 1위: 남은 두 공이 통 가운데로 모여 쿵 → 하트 → 금색 카드
+function finalAnim(c){
+  const e=vt-c.t0,d=c.d,x=P[0],m=.25*d,f0=.85*d;
+  if(e>=f0){flyTo(0,BALL_L,BALL_R,e,d,f0);return}
+  if(e<m){const k=easeBack(clamp(e/m,0,1));
+    ctx.save();ctx.beginPath();ctx.arc(DX,DY,DR-1,0,7);ctx.clip();
+    ball(x.a,c.A.x+(DX-BR-c.A.x)*k,c.A.y+(DY-c.A.y)*k,BR);ball(x.b,c.B.x+(DX+BR-c.B.x)*k,c.B.y+(DY-c.B.y)*k,BR);ctx.restore();return}
+  const t=clamp((e-.3*d)/.35,0,1);
+  if(c.carded)card(0,t,true);
+  const k=ease(clamp((e-m)/(.3*d-m+.25),0,1));
+  ball(x.a,DX-BR+(BALL_L.x-DX+BR)*k,DY+(BALL_L.y-DY)*k,BR+(30-BR)*k);ball(x.b,DX+BR+(BALL_R.x-DX-BR)*k,DY+(BALL_R.y-DY)*k,BR+(30-BR)*k);
+}
+// 정리표: 1위 → 7위 (저장할 거리). 게임에서는 맨 위에 내 결과
+function summary(t){
+  ctx.globalAlpha=t;ctx.fillStyle='rgba(12,8,32,.94)';ctx.fillRect(0,TOP,W,VH-TOP);
+  const you=window.RESULT;
+  txt(`${dayLabel(DAYV)} 초성 짝꿍 추첨 결과`,CX,TOP+24,F(900,18),'#ffd166');
+  if(you)you.split('\n').forEach((l,i)=>txt(l,CX,TOP+48+i*17,F(800,12.5),i?'#ddd6ff':'#fff'));
+  const nl=you?you.split('\n').length:0,y0=TOP+(you?44+nl*17:46),rh=you?Math.min(50,(VH-40-y0)/7):50;
+  P.forEach((x,k)=>{const y=y0+k*rh,cy=y+(rh-5)/2,hi=MINE().includes(x.a)||MINE().includes(x.b),br=Math.min(14,rh*.3);
+    rrect(12,y,W-24,rh-5,11,k===0?'rgba(255,209,102,.3)':hi?'rgba(255,79,139,.3)':'rgba(255,255,255,.08)');
+    txt(`${k+1}`,30,cy,F(900,15),k===0?'#ffd166':'#b6acdf');
+    ball(x.a,58,cy,br);heart(78,cy+1,11,'#ff4f8b');ball(x.b,98,cy,br);
+    txt(x.pct+'%',158,cy,F(900,16),k===0?'#ffd166':'#fff','right');
+    emo(LINES[k][0],176,cy,13);txt(LINES[k][1],188,cy,F(800,Math.min(12.5,150/LINES[k][1].length*1.0)),'#e4dcff','left')});
+  txt(REEL?"댓글에 '내 초성♥짝 초성' 적기 (예: ㅅ♥ㅇ)":'화면을 누르면 결과 공유',CX,VH-16,F(800,REEL?13:12),'#ffd166');
+  ctx.globalAlpha=1;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0,lastClick=0;
+function sounds(){if(stir>.5&&!cur&&vt-lastClick>.08){lastClick=vt;tone(260+Math.random()*90,.025,.04,'square')}
+  for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='pair'||e.type==='popB')tone(500,.07,.16,'sine',1100);
+  if(e.type==='card')(e.k?[784,1047]:[523,659,784,1047]).forEach((f,i)=>setTimeout(()=>tone(f,.08,.3),i*100));
+  if(e.type==='meet')tone(180,.12,.2,'sine',90);
+  if(e.type==='done')[659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.07,.3),i*110))}}
+let DAYV=window.DAY||today();
+if(!REEL){
+  const $=id=>document.getElementById(id), form=$('form');
+  const clean=v=>v.replace(/[^가-힣A-Za-z]/g,'').slice(0,6);
+  const opts=J.map((c,i)=>`<option value="${i}">${c}</option>`).join('');
+  $('c0').innerHTML=opts;
+  const link=(inp,sel)=>inp.addEventListener('input',()=>{const i=initial(inp.value);if(i>=0)sel.value=i});
+  link($('n0'),$('c0'));
+  let nfr=0;
+  function addFriend(name='',ci=-1){if(nfr>=3)return;nfr++;const r=document.createElement('div');r.className='row';r.style.marginTop='6px';
+    r.innerHTML=`<input maxlength="6" placeholder="이름" aria-label="같이 볼 사람 ${nfr} 이름" autocomplete="off"><select aria-label="같이 볼 사람 ${nfr} 초성"><option value="">초성</option>${opts}</select>`;
+    const [inp,sel]=r.children;inp.value=name;if(ci>=0)sel.value=ci;link(inp,sel);$('fr').append(r);if(nfr>=3)$('add').hidden=true}
+  addFriend();
+  $('add').onclick=()=>addFriend();
+  let who=null;
+  function start(){
+    const me=clean($('n0').value)||'나', mi=+$('c0').value;
+    if(!$('n0').value.trim()&&!$('c0').dataset.touched&&initial($('n0').value)<0){$('err').textContent='이름을 넣거나 초성을 골라 주세요';$('n0').focus();return}
+    const fr=[...$('fr').children].map(r=>({n:clean(r.children[0].value),i:r.children[1].value===''?initial(r.children[0].value):+r.children[1].value})).filter(f=>f.i>=0).map((f,k)=>({n:f.n||`친구${k+1}`,i:f.i}));
+    $('err').textContent='';
+    const day=DAYV;reset(day,[]);
+    const m=mate(P,mi),k=rankOf(P,mi);
+    let res=`${me}(${J[mi]})의 2027 찰떡 짝은 ${J[m]}! ${k+1}위 ${P[k].pct}%`;
+    if(fr.length)res+='\n'+fr.map(f=>`${f.n}(${J[f.i]}) ${score(day,P,mi,f.i)}%`).join(' · ');
+    window.RESULT=res;window.MINE=[mi,...fr.map(f=>f.i)];who={mi,fr};
+    const steps=[{t:0,type:'stir',amp:1}];let t=.5;
+    for(let q=6;q>=1;q--){steps.push({t,type:'pair',k:q,d:1.5});t+=1.5}
+    steps.push({t,type:'stir',amp:1.3,drum:1},{t:t+1.6,type:'final',k:0,d:2.4},{t:t+4.2,type:'done'});
+    plan=steps;heard=0;form.style.display='none';tone(880,.08,.12);
+  }
+  $('c0').addEventListener('change',()=>$('c0').dataset.touched=1);
+  // 결과 공유 링크 ?c=ㅅ,ㅁ&d=20261210 (이름은 넣지 않고 초성만) → 같은 날 같은 추첨
+  function share(){
+    if(!who)return;const url=location.href.split('?')[0]+'?'+new URLSearchParams({c:[who.mi,...who.fr.map(f=>f.i)].map(i=>J[i]).join(','),d:DAYV});
+    const text=doneT>=0?`🎱 초성 짝꿍 추첨 (${dayLabel(DAYV)})\n${window.RESULT}\n너는? 이름 초성으로 찰떡 짝 찾아 봐!`:'🎱 내 이름 초성의 2027 찰떡 짝은?';
+    (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+  }
+  const q=new URLSearchParams(location.search),qc=(q.get('c')||'').split(',').map(c=>J.indexOf(c)).filter(i=>i>=0).slice(0,4);
+  if(/^\d{8}$/.test(q.get('d')||''))DAYV=q.get('d');
+  if(qc.length){const PP=pairs(DAYV);$('banner').textContent=`친구(${J[qc[0]]})의 찰떡 짝은 ${J[mate(PP,qc[0])]}! 너는?`;$('banner').hidden=false;
+    $('fr').children[0].children[1].value=qc[0];$('fr').children[0].children[0].value='친구'}
+  $('go').onclick=start;
+  form.addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  $('again').onclick=()=>{form.style.display='flex';DAYV=today();$('banner').hidden=true;doneT=-1;cur=null;$('share').textContent='결과 공유';reset(DAYV,[{t:0,type:'stir',amp:.5}])};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(doneT>=0)share()});
+  reset(DAYV,[{t:0,type:'stir',amp:.5}]);
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;advance(dt);
+    head=form.style.display!=='none'?'':doneT>=0?'화면을 누르면 결과 공유':cur?.type==='final'?'끝까지 남은 두 초성!':cur?'짝 등장!':stir>1?'끝까지 남은 두 초성은…':'';
+    sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 7위 → 2위 짝, 두구두구, 끝까지 남은 두 공 = 1위 ---------- */
+if(REEL){
+  const FDT=1/30;
+  const steps=[{t:0,type:'stir',amp:1}],ds=[2.6,2.4,2.1,2.1,2.1,2.5];let t=.6;
+  for(let q=6;q>=1;q--){steps.push({t,type:'pair',k:q,d:ds[6-q]});t+=ds[6-q]}
+  const DRUM=t;steps.push({t,type:'stir',amp:1.35,drum:1},{t:t+2.6,type:'final',k:0,d:3.4},{t:t+6.2,type:'done'});
+  window.DUR=t+12.2; window.T_DRUM=DRUM; window.T_FINAL=t+2.6; window.T_DONE=t+6.2;
+  // 첫 프레임부터 공이 날아다니게 1초 먼저 돌려 둔다
+  reset(DAYV,steps); for(let i=0;i<120;i++){stir=1;physics()}
+  window.PAIRS=P.map(x=>({a:J[x.a],b:J[x.b],pct:x.pct}));
+  EV=[]; let shownF=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shownF<f){if(shownF>=0)advance(FDT);shownF++}window.EVENTS=EV;draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
