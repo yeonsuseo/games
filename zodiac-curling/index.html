@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>12띠 컬링 · 2027 새해 소원 명중 1등 띠는?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면 + 아래 버튼 줄. 12띠 동물 컬링 돌 12개가 2027 소원 과녁으로 하나씩, 중앙에 가까운 순서 = 2027 새해 소원 명중 순위 */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:25px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form label{font-size:13px;font-weight:900;color:var(--gold);display:flex;flex-direction:column;gap:6px;align-items:center}
+.form input{font:inherit;font-size:18px;font-weight:900;text-align:center;width:170px;padding:9px;border-radius:12px;border:1px solid var(--line);background:#0e1a3d;color:var(--ink)}
+.form input.fr{font-size:15px;width:220px}
+.form .note{color:var(--muted);font-size:12px}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.zg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:min(300px,100%)}
+.zg button{padding:6px 2px;border-radius:12px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1}
+.zg button b{font-size:22px;font-weight:400}
+.zg button.me{background:var(--gold);color:#141c36;border-color:var(--gold)}
+.zg button.fr{background:#fff;color:#141c36}
+.zg button small{font-size:9px;font-weight:900}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="12띠 컬링 화면. 쥐띠부터 돼지띠까지 동물 컬링 돌 12개가 과녁으로 미끄러져요. 중앙에 가까운 순서가 2027 새해 소원 명중 순위예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🥌 12띠 컬링</h1>
+  <p>12띠 동물 돌이 2027 소원 과녁으로 미끄러져요<br>정중앙에 가까울수록 <b>새해 소원 명중 1등</b></p>
+  <label>태어난 해로 찾기<input id="yr" class="fr" inputmode="numeric" maxlength="4" placeholder="예: 1995" autocomplete="off"></label>
+  <div class="note">1~2월생은 설 전이면 앞 띠예요 · 아래에서 바로 골라도 돼요</div>
+  <div class="zg" id="zg" role="group" aria-label="띠 고르기: 처음 누른 띠가 나, 다음은 가족·친구 최대 3개"></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">처음 누른 띠 = 나, 다음은 가족·친구 (최대 3)<br>같은 날엔 누구나 같은 판이에요</div>
+  <button class="primary" id="go">컬링 시작 🥌</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">띠 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, zodiac.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 장면 시간 t까지 진행.
+// 판의 모든 일(던지기·충돌·순위)은 1/120초 고정 스텝 step() 안에서만 일어나고 + - * / sqrt만 써서
+// 어느 브라우저에서도 같은 시드면 같은 판. 판은 날짜로만 정해진다(pickSeed) → 같은 날이면 웹·릴스·공유 링크 모두 같은 순위.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210, XL=62, XR=352, HX=207, HY=318, BACK=226, HOG=448, LY=568, ICEB=598;
+const RR=14, RINGS=[78,56,34,13], A=88, CURL=7, E=.9, WAIT_S=.4, AIM_S=.45;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+// 12띠 (i = 지지 순서, 쥐=0). (태어난 해-4)%12 = i. 돌 띠 색 = 지지 오행 (子亥 수 / 寅卯 목 / 巳午 화 / 申酉 금 / 丑辰未戌 토)
+const ZN=['쥐','소','호랑이','토끼','용','뱀','말','양','원숭이','닭','개','돼지'];
+const ZE=['🐭','🐮','🐯','🐰','🐲','🐍','🐴','🐑','🐵','🐔','🐶','🐷'];
+const EL=['수','토','목','목','토','화','화','토','금','금','토','수'];
+const ELC={금:'#e3e8f0',수:'#5b9bff',목:'#3fca7d',화:'#ff5a6a',토:'#ffc53a'};
+const YANG=7; // 2027 정미년 = 양띠 해
+// 순위별 2027 새해 소원 (1등 → 꼴찌). 꼴찌까지 전부 좋은 말 (삼재 같은 말은 쓰지 않음)
+const LUCK=[['🎯','정중앙 명중, 1월부터 소원 이뤄짐'],['💰','한 끗 차 2등, 돈 소원 바로 옆'],['🥉','미뤄 둔 소원 상반기에 명중'],
+  ['🍀','과녁 안 안정권, 소원 술술 풀림'],['🤝','귀인이 소원 밀어 주는 해'],['💌','기다리던 연락이 소원처럼 와요'],['🏠','집·가족 소원 차곡차곡'],
+  ['✈️','떠나고 싶던 소원, 드디어 출발'],['💪','건강 소원 꽉 잡는 해'],['🌱','늦게 피어 크게 웃는 소원'],['🎁','생각지 못한 소원 선물 받는 해'],
+  ['🌅','과녁 밖에서 크게 돌아온 돌, 소원은 늦게 와도 두 배로']];
+const N=12;
+console.assert(LUCK.length===N&&EL.length===N&&ZN.length===N&&ZE.length===N,'돌 수와 소원 수가 안 맞음');console.assert((2027-4)%12===YANG&&(1996-4)%12===0,'띠 계산');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(판 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const dist=s=>Math.sqrt((s.x-HX)*(s.x-HX)+(s.y-HY)*(s.y-HY));
+
+let st, ORD, k, state, simT, phT, EV, leader, outs, MINE, parts, fx=true, doneT, ranked, aimFrom;
+const ev=(type,extra={})=>EV.push({type,t:+simT.toFixed(4),...extra});
+function reset(sd,mine=[]){
+  seed=sd; vseed=sd%2147483646+1; MINE=mine;
+  st=Array.from({length:N},(_,i)=>({i,x:0,y:0,vx:0,vy:0,c:0,on:false,out:0,outD:0,by:-1,rank:0,ry:i,glow:0}));
+  ORD=[...Array(N).keys()]; for(let i=N-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[ORD[i],ORD[j]]=[ORD[j],ORD[i]]} // 던지는 순서는 시드로 섞음
+  k=0; simT=0; phT=0; EV=[]; leader=-1; outs=0; parts=[]; doneT=0; ranked=null;
+  ORD.forEach((i,j)=>st[i].ry=j); // 순위 칸은 던지는 순서로 시작
+  release(); // 첫 프레임부터 첫 돌이 미끄러진다
+}
+const live=()=>st.filter(s=>s.on&&!s.out);
+const order=()=>{const l=live().sort((a,b)=>dist(a)-dist(b)||a.i-b.i),o=st.filter(s=>s.out).sort((a,b)=>a.outD-b.outD||a.i-b.i);return [...l,...o]};
+function release(){
+  const s=st[ORD[k]]; s.on=true; s.x=HX+(rnd()-.5)*36; s.y=LY;
+  const lead=leader>=0?st[leader]:null; let tx,ty,mult=1;
+  if(k>=2&&lead&&dist(lead)<RINGS[0]+RR&&rnd()<.5){ // 쳐내기: 지금 1등 돌을 노리고 세게
+    tx=lead.x+(rnd()-.5)*18; ty=lead.y+(rnd()-.5)*8; mult=1.3+rnd()*.4; s.kind='take';
+  } else { // 과녁 안 어딘가로 (가끔 너무 세거나 약함)
+    const f=rnd(); tx=HX+(rnd()-.5)*2*86*f; ty=HY+(rnd()-.5)*2*112*f; s.kind='draw';
+  }
+  const dx0=tx-s.x, dy0=ty-s.y, d=Math.sqrt(dx0*dx0+dy0*dy0), v0=Math.sqrt(2*A*d)*mult;
+  s.c=(rnd()<.5?-1:1)*CURL;
+  const th=(v0-Math.sqrt(Math.max(0,v0*v0-2*A*d)))/A, ax=tx-s.c*th*th/2-s.x; // 휘는 만큼 반대로 겨눔
+  const n=Math.sqrt(ax*ax+dy0*dy0); s.vx=ax/n*v0; s.vy=dy0/n*v0;
+  state='run'; phT=0; ev('throw',{i:s.i,k,kind:s.kind});
+}
+function burst(x,y,c,n,sp){if(!fx)return;for(let j=0;j<n;j++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.35+vr()*.4,r:1+vr()*1.6})}}
+function physics(){
+  for(const s of st){ if(!s.on) continue;
+    let sp=Math.sqrt(s.vx*s.vx+s.vy*s.vy); if(sp===0) continue;
+    if(s.c&&!s.out){s.vx+=s.c*(-s.vy/sp)*DT; s.vy+=s.c*(s.vx/sp)*DT; sp=Math.sqrt(s.vx*s.vx+s.vy*s.vy)}
+    const ns=Math.max(0,sp-A*DT*(s.out?3:1)); s.vx*=ns/sp; s.vy*=ns/sp;
+    s.x+=s.vx*DT; s.y+=s.vy*DT;
+    if(fx&&!s.out&&ns>40&&vr()<.3) parts.push({x:s.x+(vr()-.5)*10,y:s.y+RR,vx:(vr()-.5)*20,vy:20,c:'#ffffff',life:0,max:.3,r:.8+vr()});
+    if(!s.out&&(s.y<BACK||s.x-RR<XL||s.x+RR>XR)){ // 뒤 선·옆 벽을 넘으면 아웃
+      s.out=simT; s.outD=dist(s); outs++; ev('out',{i:s.i,by:s.by}); burst(s.x,s.y,'#ffffff',14,80);
+      if(s.x-RR<XL||s.x+RR>XR){s.vx*=-.3} }
+  }
+  const L=live();
+  for(let a=0;a<L.length;a++)for(let b=a+1;b<L.length;b++){
+    const p=L[a],q=L[b], dx=q.x-p.x, dy=q.y-p.y, d2=dx*dx+dy*dy; if(d2>=4*RR*RR||d2===0) continue;
+    const d=Math.sqrt(d2), nx=dx/d, ny=dy/d, rel=(p.vx-q.vx)*nx+(p.vy-q.vy)*ny, ov=(2*RR-d)/2;
+    p.x-=nx*ov; p.y-=ny*ov; q.x+=nx*ov; q.y+=ny*ov;
+    if(rel<=0) continue;
+    const j=(1+E)/2*rel; p.vx-=j*nx; p.vy-=j*ny; q.vx+=j*nx; q.vy+=j*ny; p.c=0; q.c=0;
+    for(const s of [p,q]) if(s.i!==ORD[k]) s.by=ORD[k]; // 맞은 돌에 이번에 던진 돌을 기록
+    if(rel>25){ev('hit',{i:ORD[k],a:p.i,b:q.i,v:Math.round(rel)});burst(p.x+nx*RR,p.y+ny*RR,'#bfe6ff',12,90)}
+  }
+}
+function settleRank(){const o=order();o.forEach((s,j)=>s.rank=j+1);return o}
+function step(){
+  simT+=DT; phT+=DT;
+  if(state!=='done'){physics();
+    if(state==='run'){
+      const moving=live().some(s=>s.vx||s.vy);
+      if(!moving||phT>12){for(const s of live()){s.vx=0;s.vy=0}
+        const o=settleRank(), L0=o[0]&&!o[0].out?o[0].i:-1;
+        ev('settle',{k,lead:L0,d:o[0]&&+dist(o[0]).toFixed(1)});
+        if(L0!==leader){ev('lead',{i:L0,prev:leader,k});leader=L0}
+        state='wait'; phT=0; }
+    } else if(state==='wait'&&phT>=WAIT_S){
+      if(k===N-1){state='done';doneT=0;ranked=settleRank();ev('done')}
+      else {k++;state='aim';phT=0;const s=st[ORD[k]];aimFrom=qpos(0);s.x=aimFrom[0];s.y=aimFrom[1]}
+    } else if(state==='aim'){const s=st[ORD[k]],e=Math.min(1,phT/AIM_S),u=1-(1-e)*(1-e);s.x=aimFrom[0]+(HX-aimFrom[0])*u;s.y=aimFrom[1]+(LY-aimFrom[1])*u;
+      if(phT>=AIM_S)release()}
+  } else { doneT+=DT; for(const s of st) if(s.out){s.x+=s.vx*DT;s.y+=s.vy*DT} }
+  // 실시간 순위 칸(던진 돌만 순위, 아직 안 던진 돌은 아래쪽) — 부드럽게 자리 이동
+  if(fx){const o=order(), rest=ORD.slice(k+(state==='aim'?0:1)).filter(i=>!st[i].on);
+    [...o.map(s=>s.i),...rest].forEach((i,j)=>{st[i].ry+=(j-st[i].ry)*Math.min(1,DT*8)});
+    for(const p of parts){p.life+=DT;p.x+=p.vx*DT;p.y+=p.vy*DT;p.vx*=.97;p.vy*=.97}
+    parts=parts.filter(p=>p.life<p.max)}
+}
+const qpos=j=>[96+j*23,619]; // 아래 대기 줄 자리
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+// 컬링 돌: 회색 화강암 + 오행 색 띠 + 흰 가운데에 띠 동물 (순위표·대기 줄에서도 같은 모양)
+function stone(i,x,y,r,alpha=1){
+  ctx.globalAlpha=alpha;
+  circ(x+r*.12,y+r*.18,r,'rgba(20,30,60,.28)');
+  const g=ctx.createRadialGradient(x-r*.3,y-r*.3,r*.2,x,y,r);g.addColorStop(0,'#b9bec8');g.addColorStop(1,'#6d737e');circ(x,y,r,g);
+  circ(x,y,r*.84,ELC[EL[i]]); circ(x,y,r*.68,'#fff');
+  emo(ZE[i],x,y,r*1.08);
+  ctx.globalAlpha=1;
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  // 빙판
+  const g=ctx.createLinearGradient(0,TOP,0,VH);g.addColorStop(0,'#e4eefb');g.addColorStop(1,'#f6f9ff');ctx.fillStyle=g;ctx.fillRect(0,TOP,W,VH-TOP);
+  ctx.fillStyle='#c9d7ee';ctx.fillRect(XL-5,TOP,5,ICEB-TOP);ctx.fillRect(XR,TOP,5,ICEB-TOP);
+  for(let r=0;r<40;r++){const h=hash('i'+r);circ(XL+(h%(XR-XL)),TOP+((h>>>9)%(ICEB-TOP)),1.1,'rgba(120,150,200,.28)')}
+  // 과녁 (2027)
+  const RC=['#3a6fd8','#ffffff','#e2384d','#ffffff'];
+  RINGS.forEach((r,j)=>circ(HX,HY,r,RC[j]));
+  ctx.strokeStyle='rgba(20,28,54,.25)';ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.moveTo(HX,TOP);ctx.lineTo(HX,ICEB);ctx.moveTo(XL,HY);ctx.lineTo(XR,HY);ctx.stroke();
+  ctx.strokeStyle='#e2384d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(XL,HOG);ctx.lineTo(XR,HOG);ctx.stroke();
+  ctx.strokeStyle='#3a6fd8';ctx.beginPath();ctx.moveTo(XL,BACK);ctx.lineTo(XR,BACK);ctx.stroke();
+  txt('2027',HX,HY+RINGS[0]+11,F(900,11),'rgba(20,28,54,.45)');
+  // 아래 대기 줄
+  ctx.fillStyle='#16244d';ctx.fillRect(0,ICEB,W,VH-ICEB);
+  if(state!=='done')txt('다음',70,619,F(900,11),'#9fb1d9');
+  const rest=ORD.slice(k+1).filter(i=>!st[i].on);
+  rest.forEach((i,j)=>{const[x,y]=qpos(j);stone(i,x,y,10);if(MINE.includes(i))ring(x,y,10)});
+  for(const p of parts){ctx.globalAlpha=Math.max(0,1-p.life/p.max);circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  // 돌 (나·1등이 위)
+  const on=st.filter(s=>s.on).sort((a,b)=>MINE.includes(a.i)-MINE.includes(b.i)||(a.i===leader)-(b.i===leader));
+  for(const s of on){const a=s.out?Math.max(0,1-(simT-s.out)/.6):1; if(a<=0) continue;
+    if(s.i===leader&&state!=='done'&&!(state==='run'&&s.i===ORD[k])){ctx.globalAlpha=.5+.3*Math.sin(simT*6);circ(s.x,s.y,RR+5,'#ffd166');ctx.globalAlpha=1}
+    stone(s.i,s.x,s.y,RR,a); if(MINE.includes(s.i)&&a===1) tag(s)}
+  if(state==='aim'){const s=st[ORD[k]];stone(s.i,s.x,s.y,RR);if(MINE.includes(s.i))tag(s)}
+  if(state==='aim'||(state==='run'&&phT<.25)){const s=st[ORD[k]];txt(`${ZN[s.i]}띠 출발`,HX,LY+RR+14,F(900,11),'#3a4f86')}
+  // 왼쪽 실시간 순위 (던진 돌만 숫자)
+  if(state!=='done'){const SL=31;
+    ctx.fillStyle='rgba(8,14,36,.55)';ctx.beginPath();ctx.roundRect(3,TOP+6,52,N*SL+6,10);ctx.fill();
+    for(const s of st){const y=TOP+10+s.ry*SL, thrown=s.on&&!s.out, top1=s.rank===1&&leader===s.i, me=MINE.includes(s.i);
+      pill(6,y,46,SL-4,top1?'#ffd166':me?'rgba(255,255,255,.9)':'rgba(255,255,255,.12)');
+      txt(thrown||s.out?(s.out?'X':Math.round(s.ry)+1+''):'·',16,y+SL/2-1,F(900,11),top1||me?'#141c36':'#cfe0ff');
+      stone(s.i,36,y+SL/2-2,10,s.on&&!s.out?1:.45)}}
+  // 위 헤더 (밤하늘). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#081028');hg.addColorStop(1,'#1c2f66');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  for(let j=0;j<40;j++){const h=hash('s'+j);ctx.globalAlpha=.3+.5*((h>>>4)%10)/10;circ(h%W,(h>>>10)%(TOP-20),.6+((h>>>3)%3)*.4,'#fff')}ctx.globalAlpha=1;
+  if(!REEL){txt('🥌 12띠 컬링',W/2,40,F(900,20),'#fff');
+    txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 판 · 2027 새해 소원 순위`,W/2,68,F(700,12),'#cfe0ff');
+    const m=MINE.length?st[MINE[0]]:null;
+    if(m&&state!=='done')txt(m.on&&!m.out?`내 ${ZN[m.i]}띠 지금 ${m.rank||'-'}등`:m.out?`내 ${ZN[m.i]}띠 아웃… 아직 몰라!`:`내 ${ZN[m.i]}띠 대기 중`,W/2,128,F(900,18),'#ffd166','center',4)}
+  if(state==='done') drawDone();
+}
+function ring(x,y,r){ctx.lineWidth=2.5;ctx.strokeStyle='#ffd166';ctx.beginPath();ctx.arc(x,y,r+2.5,0,7);ctx.stroke()}
+function tag(s){ring(s.x,s.y,RR);const me=s.i===MINE[0];pill(s.x-12,s.y-RR-16,24,12,'#ffd166');txt(me?'나':'친구',s.x,s.y-RR-9.5,F(900,me?8.5:7.5),'#141c36')}
+const PODIUM_S=3.2, TABLE_S=4.6, HOLD_S=PODIUM_S+TABLE_S+.6;
+function drawDone(){
+  const o=ranked, pod=doneT<PODIUM_S, tab=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(pod||tab<1){ // 과녁 위에서 3등 → 2등 → 1등 돌이 차례로 빛난다
+    ctx.globalAlpha=1-tab;ctx.fillStyle='rgba(8,14,36,.62)';ctx.fillRect(0,TOP,W,VH-TOP);
+    [[2,.2],[1,1.0],[0,1.9]].forEach(([j,d])=>{const s=o[j];if(!s||s.out)return;const p=Math.min(1,Math.max(0,(doneT-d)/.3));if(p<=0)return;
+      ctx.globalAlpha=(1-tab)*p;circ(s.x,s.y,RR+9+4*(1-p),['#ffd166','#e6edf7','#e0a96d'][j]);stone(s.i,s.x,s.y,RR*(1+.25*p));
+      const ly=s.y+(s.y<HY?-RR-22:RR+22);pill(s.x-21,ly-10,42,20,['#ffd166','#e6edf7','#e0a96d'][j]);txt(j+1+'등',s.x,ly+.5,F(900,12),'#141c36')});
+    ctx.globalAlpha=1-tab;
+    const p1=Math.min(1,Math.max(0,(doneT-2.1)/.3));
+    if(p1>0){ctx.globalAlpha=(1-tab)*p1;pill(40,500,W-80,64,'#ffd166');stone(o[0].i,84,532,20);
+      txt(`${ZN[o[0].i]}띠 1등!`,214,522,F(900,22),'#141c36');txt(o[0].i===YANG?'올해 주인공이 소원 명중!':'2027 새해 소원 정중앙 명중',214,548,F(800,12),'#5a4300')}
+    ctx.globalAlpha=1;
+  }
+  if(tab>0){ // 12줄 순위표 + 2027 소원 한 줄
+    ctx.globalAlpha=tab;ctx.fillStyle='rgba(8,14,36,.94)';ctx.fillRect(0,TOP,W,VH-TOP);
+    o.forEach((s,j)=>{const y=TOP+6+j*32.5,me=MINE.includes(s.i),hi=me||j===0||j===N-1,ink=hi?'#141c36':'#fff';
+      pill(6,y,W-12,29,me?'#fff':hi?'#ffd166':'rgba(255,255,255,.1)');
+      txt(j+1+'',22,y+15,F(900,14),hi?'#141c36':'#9fb1d9');stone(s.i,48,y+14.5,12);
+      txt(ZN[s.i]+'띠',66,y+15,F(900,13),hi?'#141c36':ELC[EL[s.i]],'left');
+      const t=LUCK[j][1];ctx.font=F(800,12);const w=ctx.measureText(t).width;txt(t,128,y+15,F(800,Math.min(12,12*(W-138)/w)),ink,'left')});
+    txt('꼴찌도 걱정 마세요 · 늦게 와도 두 배로',W/2,VH-10,F(800,11),'#ffd166');
+    ctx.globalAlpha=1;
+  }
+  if(!REEL&&MINE.length){const m=st[MINE[0]];txt(`내 ${ZN[m.i]}띠 2027 소원 ${m.rank}등! ${LUCK[m.rank-1][0]}`,W/2,112,F(900,20),'#ffd166','center',4);
+    txt(LUCK[m.rank-1][1],W/2,140,F(800,12),'#fff','center',3);
+    if(MINE.length>1){const fr=MINE.slice(1).map(i=>`${ZN[i]}띠 ${st[i].rank}등`).join(' · '),b=MINE.reduce((a,i)=>st[i].rank<st[a].rank?i:a);
+      txt(fr,W/2,164,F(800,12),'#cfe0ff','center',3);txt(`우리 1등은 ${ZN[b]}띠!`,W/2,188,F(900,14),'#ffd166','center',3)}}
+}
+
+/* ---------- 판 고르기: 날짜마다 후보 K판을 끝까지 미리 돌려 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const K=40, DUR_GOAL=44;
+function simulate(sd,hold=0){fx=false;reset(sd);while(!(state==='done'&&doneT>=hold)&&simT<200)step();fx=true;
+  const leads=EV.filter(e=>e.type==='lead'&&e.i>=0), last=leads[leads.length-1], o=ranked||order();
+  const lastHit=last&&EV.some(e=>e.type==='hit'&&e.t<=EV.find(x=>x.type==='settle'&&x.k===last.k).t&&EV.find(x=>x.type==='throw'&&x.k===last.k).t<=e.t);
+  const live2=o.filter(s=>!s.out);
+  return {sd,dur:simT,ev:EV,leads:leads.length,lastK:last?last.k:-1,lastHit:!!lastHit,outs,win:o[0].i,yangLed:leads.some(e=>e.i===YANG),
+    gap:live2.length>1?dist(live2[1])-dist(live2[0]):99,order:o.map(s=>s.i)};}
+function pickSeed(d){
+  let best=null;
+  for(let j=0;j<K;j++){
+    const r=simulate(hash(d+'|zodiac|'+j));
+    // 1등 4번 이상 바뀜 · 마지막(또는 그 전) 돌이 쳐서 1등을 바꿈 · 1~4개 아웃(12개 중 아웃이 많으면 순위표가 X투성이) · 1·2등 거리 차 작음 · 양띠(2027 주인공)가 한때 1등이었다가 밀려남 · 전체 길이 적당
+    const score=Math.max(0,4-r.leads)+(r.lastK===N-1?0:r.lastK===N-2?1:3)+(r.lastHit?0:1.2)+(r.outs>=1&&r.outs<=4?0:Math.min(5,1.2*Math.abs(r.outs-2.5)))+Math.min(2,r.gap/12)+(r.yangLed&&r.win!==YANG?0:1.6)+Math.abs(r.dur-DUR_GOAL)/15;
+    if(!best||score<best.score) best={...r,score};
+  }
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+let day=window.DAY||ymd(new Date()), SENT=[];
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='throw')tone(240,.06,.5,'sine',180);if(e.type==='hit')tone(520,.12,.12,'square',300);
+  if(e.type==='out')tone(300,.07,.3,'sawtooth',90);if(e.type==='lead'&&e.i>=0)tone(880,.08,.2);
+  if(e.type==='done')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const seeds={}; // 날짜 → 고른 판 (한 번만 계산)
+const board=d=>seeds[d]??=pickSeed(d);
+// 띠 버튼 12개: 처음 누른 것 = 나, 다음 = 가족·친구(최대 3). 다시 누르면 빠짐
+let PICKS=[];
+const zg=$('zg');
+ZN.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.innerHTML=`<b>${ZE[i]}</b>${n}띠<small></small>`;b.setAttribute('aria-pressed','false');b.onclick=()=>toggle(i);zg.appendChild(b)});
+function paint(){[...zg.children].forEach((b,i)=>{const j=PICKS.indexOf(i);b.className=j===0?'me':j>0?'fr':'';b.setAttribute('aria-pressed',j>=0);b.querySelector('small').textContent=j===0?'나':j>0?'가족·친구':''})}
+function toggle(i){const j=PICKS.indexOf(i);if(j>=0)PICKS.splice(j,1);else if(PICKS.length<4)PICKS.push(i);else{$('err').textContent='가족·친구는 3명까지예요';return}$('err').textContent='';paint()}
+const year=v=>{v=String(v).trim();const n=+v;return /^\d{4}$/.test(v)&&n>=1900&&n<=2030?n:null};
+$('yr').addEventListener('input',e=>{const y=year(e.target.value);if(y){const i=(y-4)%12;if(!PICKS.includes(i))toggle(i);e.target.value='';e.target.placeholder=`${y}년생 → ${ZN[i]}띠 ✓`}});
+const zi=n=>ZN.indexOf(String(n).replace(/띠$/,''));
+function start(){
+  if(!PICKS.length){$('err').textContent='내 띠를 먼저 골라 주세요';return}
+  for(const i of SENT)if(!PICKS.includes(i)&&PICKS.length<4)PICKS.push(i); paint();
+  try{localStorage.setItem('zodiac-me',PICKS[0])}catch(e){}
+  reset(board(day).sd,PICKS.slice());heard=0;form.style.display='none';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?t=양,호랑이&d=20261212 → 같은 날짜 판, 받은 사람 화면엔 "친구(양띠)는 ○등! 너는?" (이름은 안 받음)
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({t:MINE.map(i=>ZN[i]).join(','),d:day}), m=st[MINE[0]];
+  const text=m&&state==='done'?`12띠 컬링에서 내 ${ZN[m.i]}띠 ${ZE[m.i]} 2027 새해 소원 명중 ${m.rank}등! ${LUCK[m.rank-1][0]} ${LUCK[m.rank-1][1]}\n너는 몇 등이야?`:'12띠 컬링: 2027 새해 소원 명중 1등 띠는?';
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=(q.get('t')||'').split(',').map(zi).filter(i=>i>=0).slice(0,4);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent.length){const r=board(day).order.indexOf(sent[0])+1;
+    $('banner').textContent=`친구(${ZN[sent[0]]}띠)는 2027 소원 명중 ${r}등! 너는?`;$('banner').hidden=false}
+  try{const v=localStorage.getItem('zodiac-me');if(v!==null&&ZN[+v])toggle(+v)}catch(e){}
+  SENT=sent; paint(); // 받은 친구 띠는 내 띠를 고른 뒤 시작할 때 붙음
+  $('yr').addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  $('go').onclick=start;
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());$('banner').hidden=true;$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day)); st.forEach(s=>{s.on=false}); state='idle'; // 입력 화면 뒤에는 빈 빙판
+  let last=performance.now(), acc=0;
+  const loop=now=>{acc+=Math.min(.05,(now-last)/1000);last=now;
+    if(form.style.display==='none'&&state!=='idle')while(acc>=DT){step();acc-=DT}else acc=0;
+    sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const t0=performance.now(), best=pickSeed(day), pickMs=performance.now()-t0;
+  const r=simulate(best.sd,HOLD_S);
+  console.assert(r.order.join()===best.order.join(),'같은 시드인데 순위가 다름');
+  window.PICK={day,sd:best.sd,win:best.win,yangLed:best.yangLed,leads:best.leads,lastK:best.lastK,lastHit:best.lastHit,outs:best.outs,gap:+best.gap.toFixed(1),score:+best.score.toFixed(2),pickMs:Math.round(pickMs)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev; window.HOLD=HOLD_S; window.ORDER=r.order; window.THROW=ORD.slice();
+  reset(best.sd); window.THROW=ORD.slice();
+  window.frame=t=>{while(simT<t-1e-9)step();draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
