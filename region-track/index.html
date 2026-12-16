@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>17개 시·도 쇼트트랙 · 크리스마스 행운 1등 지역은?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 17개 시·도 선수가 타원 빙판 4바퀴, 들어온 순서 = 크리스마스 행운 순위 (12띠 눈썰매 엔진의 틀) */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%;max-width:320px}
+.grid button{padding:7px 0 5px;font-size:15px;font-weight:900;border-radius:12px;background:#0e1a3d;display:flex;flex-direction:column;align-items:center;line-height:1.1}
+.grid button small{font-size:9px;font-weight:900;min-height:10px}
+.grid button.me{background:var(--gold);color:#2a1a00;border-color:transparent}
+.grid button.fr{background:#fff;color:#141c36;border-color:transparent}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="17개 시·도 쇼트트랙 화면. 서울부터 제주까지 17명이 타원 빙판을 4바퀴 돌아요. 들어온 순서가 크리스마스 행운 순위예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>⛸️ 17개 시·도 쇼트트랙</h1>
+  <p>서울~제주 17명이 빙판을 4바퀴!<br>들어온 순서 = <b>크리스마스 행운 순위</b></p>
+  <div class="grid" id="grid" role="group" aria-label="지역 고르기: 처음 누른 곳이 고향, 다음은 지금 사는 곳, 그다음 가족 최대 2"></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">처음 누른 곳 = <b>고향</b>, 다음 = <b>지금 사는 곳</b><br>그다음은 가족 (최대 2) · 같은 날엔 누구나 같은 판</div>
+  <button class="primary" id="go">레이스 시작 ⛸️</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">지역 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, track.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 1/30초씩 앞으로만 진행.
+// 물리는 1/120초 고정 스텝이라 같은 시드면 같은 판. 판은 날짜로만 정해진다(pickSeed) → 같은 날이면 웹·릴스·공유 링크 모두 같은 순위.
+// 위치는 물리 없이 '진행도 s'(트랙 중심선 길이) + 옆 오프셋 o 로 타원 위 좌표를 계산한다.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210;
+const CX=180, CY=425, H=60, RC=122, LW=20, P=4*H+2*Math.PI*RC, LAPS=4, D=LAPS*P, V0=245;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const DEF=['서울','부산','대구','인천','광주','대전','울산','세종','경기','강원','충북','충남','전북','전남','경북','경남','제주'], N=DEF.length;
+const COLS=['#ff595e','#3a86ff','#ffca3a','#2ec4b6','#8ac926','#9b5de5','#fb5607','#00bbf9','#f15bb5','#2b9348',
+ '#d62828','#1982c4','#f77f00','#7209b7','#00a896','#c9a227','#ff8fab'];
+const LBL='크리스마스 행운';
+// 순위별 크리스마스 한마디 (1등 → 꼴찌), 12자 안쪽. 꼴찌까지 좋은 말
+const LUCK=[['🏆','행운 몰빵, 소원 다 됨'],['🎁','갖고 싶던 선물 도착'],['💌','24일 저녁 깜짝 연락'],['💰','연말 보너스 들어옴'],
+ ['🍰','케이크 공짜로 생김'],['❄️','화이트 크리스마스'],['🤝','송년회에서 귀인'],['🎄','계획 없어도 꿀잼'],
+ ['🍗','치킨 얻어먹을 운'],['🎤','노래방 100점 운'],['🧦','양말 속 깜짝 선물'],['☕','커피 쿠폰 쌓임'],
+ ['🛍️','연말 세일 득템'],['📸','인생샷 건지는 날'],['🏠','집콕도 행복한 날'],['😴','푹 자면 운 충전'],
+ ['🌅','막차 행운, 31일까지 머묾']];
+console.assert(LUCK.length===N&&COLS.length===N,'지역 수와 운세·색 수가 안 맞음');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(물리 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), mod=(a,b)=>(a%b+b)%b;
+// 진행도 s(출발·결승선 = 오른쪽 직선 가운데 s=0), 옆 오프셋 o(+ = 바깥) → 화면 좌표·진행 방향·코너 여부. 반시계 방향으로 돈다
+function pt(s,o){let u=mod(s+H,P);
+  if(u<2*H)return {x:CX+RC+o,y:CY+H-u,h:-Math.PI/2,c:0};
+  u-=2*H; if(u<Math.PI*RC){const a=u/RC;return {x:CX+(RC+o)*Math.cos(a),y:CY-H-(RC+o)*Math.sin(a),h:Math.atan2(-Math.cos(a),-Math.sin(a)),c:1}}
+  u-=Math.PI*RC; if(u<2*H)return {x:CX-RC-o,y:CY-H+u,h:Math.PI/2,c:0};
+  u-=2*H; const a=Math.PI+u/RC; return {x:CX+(RC+o)*Math.cos(a),y:CY+H-(RC+o)*Math.sin(a),h:Math.atan2(-Math.cos(a),-Math.sin(a)),c:1}}
+{const a=pt(0,0),b=pt(P/2,0);console.assert(Math.abs(a.x-302)<1e-6&&Math.abs(a.y-CY)<1e-6&&Math.abs(b.x-58)<1e-6&&Math.abs(b.y-CY)<1e-6,'타원 좌표')}
+
+let ss, NM, MINE, simT, vt, state, EV, winner, winSim, fins, leader, finalOn, lapK, doneT, countT, ts, slowWin, parts, snow, goT, FALLS;
+const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(3),...extra})};
+function reset(sd,names=DEF,mine=[]){
+  seed=sd; vseed=sd%2147483646+1; NM=names; MINE=mine;
+  // 출발: 출발선 뒤 4줄(5·4·4·4), 줄마다 옆으로 퍼짐
+  ss=names.map((n,i)=>{const row=Math.floor(i/5)-(i>=5?0:0),k=i<5?i:(i-5)%4,rw=i<5?0:1+Math.floor((i-5)/4),cnt=i<5?5:4;
+    return {i,n,s:-rw*15-(k%2)*5,o:-16+k*(32/(cnt-1)),v:V0*.55,to:0,tt:0,fin:0,rank:0,ry:i,px:0,py:0,fall:0,spin:0,
+      p1:rnd()*7,p2:rnd()*7,f1:.45+rnd()*.5,f2:1.1+rnd()*.8,sk:(rnd()-.5)*.03,led:false,fell:0,best:99}});
+  ss.forEach(s=>{s.to=s.o});
+  // 넘어짐 1~2번: 2·3바퀴째 코너에서 (마지막 바퀴는 결승 접전을 위해 비움)
+  FALLS=[]; const nf=1+(rnd()<.5?1:0);
+  while(FALLS.length<nf){const i=Math.floor(rnd()*N);if(FALLS.some(f=>f.i===i))continue;
+    const lap=1+Math.floor(rnd()*2),top=rnd()<.5,c0=top?H:3*H+Math.PI*RC;FALLS.push({i,at:lap*P+c0+Math.PI*RC*(.25+rnd()*.5),done:0})}
+  simT=0; vt=0; state=REEL?'title':'count'; EV=[]; winner=null; winSim=0; fins=[]; leader=-1; finalOn=false; lapK=0; doneT=0; countT=0; ts=1; goT=0;
+  parts=[];
+  snow=Array.from({length:50},()=>({x:vr()*W,y:vr()*TOP,s:.6+vr()*1.4,v:10+vr()*20,p:vr()*7}));
+  ss.forEach(s=>{const q=pt(s.s,s.o);s.px=q.x;s.py=q.y});
+}
+function burst(x,y,c,n,sp){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.4+vr()*.5,r:1.2+vr()*1.8})}}
+const order=()=>[...ss].sort((a,b)=>(a.fin||1e9)-(b.fin||1e9)||b.s-a.s);
+function rankAll(){order().forEach((s,k)=>s.rank=k+1)}
+const FALL_S=1.5; // 0.8초 미끄러짐(빙글) + 0.7초 일어나기 ≈ 1/3바퀴 손해
+function step(){
+  simT+=DT;
+  let top=-1e9; for(const s of ss) if(!s.fin) top=Math.max(top,s.s);
+  for(const s of ss){
+    if(s.fin){s.v=Math.max(60,s.v-90*DT);s.s+=s.v*DT;s.o+=(LW-4-s.o)*1.5*DT;continue} // 결승 뒤 바깥으로 빠져 천천히
+    const f=FALLS.find(f=>f.i===s.i&&!f.done&&s.s>=f.at);
+    if(f){f.done=1;s.fall=FALL_S;s.fell=1;s.spin=0;ev('fall',{i:s.i});const q=pt(s.s,s.o);burst(q.x,q.y,'#ffffff',22,110)}
+    let T=V0*(1+s.sk+.07*Math.sin(simT*s.f1+s.p1)+.045*Math.sin(simT*s.f2+s.p2))+Math.min(top-s.s,320)*.15; // 뒤처지면 따라잡기(넘어진 선수도 다시 붙게)
+    if(s.fall>0){s.fall-=DT;
+      if(s.fall>FALL_S-.8){s.v*=Math.exp(-3.2*DT);s.o+=(LW+14-s.o)*4*DT;s.spin+=13*DT*(s.fall-(FALL_S-.8))/.8+DT*2}
+      else {s.v=Math.max(0,s.v-400*DT);s.o+=(LW-2-s.o)*3*DT}
+    } else {
+      s.tt-=DT; if(s.tt<=0){s.tt=.7+rnd()*1.5;s.to=-LW+5+Math.pow(rnd(),1.6)*(2*LW-10)} // 안쪽 레인을 좋아함
+      s.v+=(T-s.v)*1.2*DT; s.o+=(s.to-s.o)*2.6*DT; s.o=clamp(s.o,-LW+3,LW+2);
+    }
+    s.s+=s.v*DT;
+    if(s.s>=D){s.fin=simT;fins.push(s);ev('finish',{i:s.i,k:fins.length});
+      if(fins.length===1){winner=s;winSim=simT;const q=pt(0,s.o);burst(q.x,q.y,'#ffd166',40,140);ev('win',{i:s.i})}}
+  }
+  // 앞사람에 막히면 바깥으로 돌아 추월, 붙어 있으면 옆으로 밀림
+  for(let a=0;a<ss.length;a++)for(let b=a+1;b<ss.length;b++){
+    const p=ss[a],q=ss[b]; if(p.fin||q.fin||p.fall>0||q.fall>0) continue;
+    const ds=q.s-p.s,dd=q.o-p.o; if(Math.abs(ds)>=13||Math.abs(dd)>=10) continue;
+    const back=ds<0?q:p,front=back===p?q:p;
+    back.to=clamp(front.o+(front.o<0?11:-11),-LW+3,LW-3); back.v*=.998;
+    const push=(10-Math.abs(dd))/2*(dd<0?-1:1)||.5; p.o-=push*.5;q.o+=push*.5;
+  }
+  if(!winner&&simT>1){
+    let lead=null; for(const s of ss)if(!s.fin&&(!lead||s.s>lead.s))lead=s;
+    if(lead.i!==leader){leader=lead.i;ev('lead',{i:lead.i})}
+    if(simT>2)lead.led=true;
+    const k=Math.floor(Math.max(0,lead.s)/P); if(k>lapK){lapK=k;ev('lap',{k})}
+    if(!finalOn&&lead.s>=(LAPS-1)*P){finalOn=true;ev('final',{i:lead.i})}
+  }
+  if(simT>2){const o=order();o.forEach((s,k)=>{if(s.fell&&s.fall<=0)s.best=Math.min(s.best,k+1)})}
+}
+
+// 비디오 한 프레임(릴스) 또는 화면 한 프레임(게임)만큼 진행
+const TITLE_S=1.2, COUNT_S=1.6, PODIUM_S=3, TABLE_S=4, HOLD_S=PODIUM_S+TABLE_S;
+function advance(dt){
+  if(state==='title'&&vt>=TITLE_S){state='count';countT=0}
+  if(state==='count'){const k=Math.floor(countT/(COUNT_S/3));if(k>=3){state='play';goT=vt;ev('go')}else if(EV.filter(e=>e.type==='count').length<=k)ev('count');countT+=dt}
+  if(state==='play'){
+    ts=slowWin&&simT>=slowWin[0]&&simT<=slowWin[1]?.3:1;
+    const n=Math.round(dt*ts/DT); for(let i=0;i<n;i++) step();
+    if(winner&&((fins.length>=3&&simT-winSim>1.2)||simT-winSim>4)){rankAll();ev('done');state='done';doneT=0}
+  }
+  if(state==='done') doneT+=dt;
+  order().forEach((s,k)=>s.ry+=(k-s.ry)*Math.min(1,dt*7));
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.95;p.vy*=.95}
+  parts=parts.filter(p=>p.life<p.max);
+  if(state==='play')for(const s of ss)if(!s.fin&&s.v>120&&vr()<.12){const q=pt(s.s-6,s.o);parts.push({x:q.x+(vr()-.5)*6,y:q.y+(vr()-.5)*6,vx:(vr()-.5)*20,vy:(vr()-.5)*20,c:'#ffffff',life:0,max:.3,r:.8+vr()})}
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+// 헬멧(지역 색 + 2글자) — 시상대·순위표에서도 같은 모양
+function head(s,x,y,r){circ(x,y,r,COLS[s.i]);ctx.lineWidth=r*.16;ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+  txt(s.n,x,y+r*.05,F(900,r*.72),'#fff','center',r*.18,'rgba(20,28,54,.7)')}
+function oval(r){ctx.beginPath();ctx.moveTo(CX+r,CY+H);ctx.lineTo(CX+r,CY-H);ctx.arc(CX,CY-H,r,0,Math.PI,true);ctx.lineTo(CX-r,CY+H);ctx.arc(CX,CY+H,r,Math.PI,0,true);ctx.closePath()}
+function skater(s){
+  const q=pt(s.s,s.o),me=MINE.includes(s.i),down=s.fall>0;
+  s.px=q.x;s.py=q.y;
+  ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.h+s.spin);ctx.scale(1.15,1.15);
+  // 그림자
+  ctx.globalAlpha=.22;ctx.beginPath();ctx.ellipse(-1,2.5,9,6,0,0,7);ctx.fillStyle='#1d3566';ctx.fill();ctx.globalAlpha=1;
+  if(me||s.i===leader&&state==='play'&&!down){ctx.shadowColor=me?'#fff':'#ffd166';ctx.shadowBlur=12}
+  // 다리 2개: 좌우로 번갈아 밀기(진행 방향 = +x)
+  const ph=s.s*.075, L1=Math.max(0,Math.sin(ph)), L2=Math.max(0,Math.sin(ph+Math.PI));
+  ctx.strokeStyle='#22324f';ctx.lineWidth=2.6;ctx.lineCap='round';
+  if(down){ctx.beginPath();ctx.moveTo(-2,-3);ctx.lineTo(-11,-7);ctx.moveTo(-2,3);ctx.lineTo(-10,8);ctx.stroke()}
+  else{ctx.beginPath();ctx.moveTo(-3,-2.5);ctx.lineTo(-9-3*L1,-4-6*L1);ctx.moveTo(-3,2.5);ctx.lineTo(-9-3*L2,4+6*L2);ctx.stroke();
+    ctx.strokeStyle='#c9d6ea';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(-13-3*L1,-4-6*L1);ctx.lineTo(-6-3*L1,-4-6*L1);ctx.moveTo(-13-3*L2,4+6*L2);ctx.lineTo(-6-3*L2,4+6*L2);ctx.stroke()}
+  // 몸(지역 색 경기복, 앞으로 숙임) + 등 뒤 팔
+  ctx.beginPath();ctx.ellipse(-.5,0,7.5,5.4,0,0,7);ctx.fillStyle=COLS[s.i];ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(-6,-1,9,2);
+  ctx.strokeStyle='rgba(20,28,54,.55)';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(1,-4.5);ctx.lineTo(-5,-1.2);ctx.moveTo(1,4.5);ctx.lineTo(-5,1.2);ctx.stroke();
+  // 헬멧
+  circ(4.6,0,3.9,COLS[s.i]);ctx.lineWidth=1.2;ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(4.6,0,3.9,0,7);ctx.stroke();
+  ctx.restore();
+  // 지역 이름(회전 없이 위쪽)
+  const ly=q.y-14;
+  txt(s.n,q.x,ly,F(900,8.5),'#141c36','center',3,'rgba(255,255,255,.95)');
+  if(me){const k=MINE.indexOf(s.i),t=k===0?'고향':k===1?'지금':'가족';pill(q.x-12,ly-17,24,11,'#fff');txt(t,q.x,ly-11.5,F(900,7),'#141c36')}
+}
+// 실시간 순위 17칸: 타원 안쪽(인필드)에 2줄(1~9 / 10~17)
+const slot=k=>({x:k<9?94:182,y:314+(k%9)*21});
+function board(){
+  for(const s of ss){const r=Math.round(s.ry),a=slot(Math.floor(s.ry)),b=slot(Math.min(N-1,Math.floor(s.ry)+1)),f=s.ry-Math.floor(s.ry);
+    const sl=Math.floor(s.ry)===8&&f>0?slot(r):{x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f}; // 9→10등은 줄을 건너 바로
+    const top1=r===0&&state==='play',me=MINE.includes(s.i);
+    pill(sl.x,sl.y,84,18,top1?'#ffd166':me?'rgba(255,255,255,.92)':'rgba(255,255,255,.16)');
+    txt(r+1+'',sl.x+11,sl.y+9.5,F(900,10.5),top1||me?'#141c36':'#cfe0ff');circ(sl.x+26,sl.y+9,4.5,COLS[s.i]);
+    txt(s.n,sl.x+35,sl.y+9.5,F(900,11.5),top1||me?'#141c36':'#ffffff','left');
+    if(s.fall>0)txt('꽈당',sl.x+80,sl.y+9.5,F(900,8.5),'#ff5d73','right')}
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  // 빙판(화면 전체) + 링크 벽
+  const g=ctx.createLinearGradient(0,TOP,0,VH);g.addColorStop(0,'#e6eefb');g.addColorStop(1,'#f6f9ff');ctx.fillStyle=g;ctx.fillRect(0,TOP,W,VH-TOP);
+  ctx.strokeStyle='rgba(150,180,225,.35)';ctx.lineWidth=1;for(let k=0;k<9;k++){const h=hash('k'+k);ctx.beginPath();ctx.moveTo(h%W,TOP+(h>>>9)%430);ctx.lineTo(h%W+40+(h>>>4)%60,TOP+(h>>>9)%430+12);ctx.stroke()}
+  ctx.strokeStyle='#3b6fd8';ctx.lineWidth=7;ctx.beginPath();ctx.roundRect(4,TOP+4,W-8,VH-TOP-8,60);ctx.stroke();
+  // 트랙: 바깥 경계 연한 선, 안쪽 인필드 진한 얼음, 코너 블록
+  oval(RC+LW+3);ctx.strokeStyle='rgba(59,111,216,.35)';ctx.lineWidth=1.2;ctx.stroke();
+  oval(RC-LW);ctx.fillStyle='#16244d';ctx.fill();ctx.strokeStyle='#5b84cf';ctx.lineWidth=2;ctx.stroke(); // 인필드 = 어두운 전광판(순위 칸 글자가 보이게)
+  for(const cy of [CY-H,CY+H])for(let k=0;k<=6;k++){const a=Math.PI*k/6*(cy<CY?-1:1);{const x=CX+(RC-LW)*Math.cos(a),y=cy+(RC-LW)*Math.sin(a);circ(x,y,3.2,'#fff');circ(x,y,2.3,'#141c36')}}
+  // 출발·결승선(오른쪽 직선 가운데)
+  {const y=CY;for(let x=CX+RC-LW,k=0;x<CX+RC+LW;x+=5,k++){ctx.fillStyle=k%2?'#141c36':'#fff';ctx.fillRect(x,y-3,5,3);ctx.fillStyle=k%2?'#fff':'#141c36';ctx.fillRect(x,y,5,3)}
+    ctx.fillStyle='#ff5d73';ctx.fillRect(CX+RC+LW+2,y-10,3,20)}
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  // 인필드: 남은 바퀴 + 순위 칸 (완료 화면에선 숨김)
+  if(state!=='done'){
+    const lead=Math.max(...ss.map(s=>s.fin?D:s.s)),rem=LAPS-1-Math.floor(Math.max(0,lead)/P);
+    if(rem<=0&&state==='play'){pill(116,286,128,22,(vt*3|0)%2?'#ff5d73':'#e63950');txt('🔔 마지막 바퀴!',CX,297.5,F(900,12),'#fff')}
+    else{pill(122,286,116,22,'#0b1430');txt(`남은 바퀴 ${Math.max(rem,0)}`,CX,297.5,F(900,13),'#ffd166')}
+    board();
+    txt('🎄 들어온 순서 = '+LBL,CX,518,F(800,10),'#9fb1d9');
+  }
+  // 선수 (넘어진 선수·나·선두가 위에)
+  for(const s of [...ss].sort((a,b)=>(a.fall>0)-(b.fall>0)||MINE.includes(a.i)-MINE.includes(b.i)||(a.i===leader)-(b.i===leader))) skater(s);
+  // 위 헤더 (밤하늘 + 눈). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#081028');hg.addColorStop(1,'#1c2f66');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  for(const f of snow){const y=(f.y+vt*f.v)%TOP,x=(f.x+Math.sin(vt+f.p)*8+W)%W;ctx.globalAlpha=.8;circ(x,y,f.s,'#fff')}ctx.globalAlpha=1;
+  ctx.fillStyle='#ffd166';for(let x=8;x<W;x+=22){const on=((x/22|0)+(vt*2|0))%2;circ(x,TOP-6,2.4,on?'#ffd166':'#ff5d73')} // 전구 줄
+  if(!REEL){txt('⛸️ 17개 시·도 쇼트트랙',W/2,40,F(900,20),'#fff');
+    txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 뽑은 ${LBL} 순위`,W/2,68,F(700,12),'#cfe0ff');
+    const me=ss[MINE[0]];if(me&&state!=='done')txt(`내 고향 ${me.n} 지금 ${Math.round(me.ry)+1}등`,W/2,130,F(900,18),'#ffd166','center',4)}
+  if(state==='title'){ctx.fillStyle='rgba(8,14,36,.6)';ctx.fillRect(0,330,W,170);txt('17개 시·도 쇼트트랙',CX,378,F(800,18),'#bfe0ff','center',4);txt(LBL+' 1등은?',CX,424,F(900,28),'#fff','center',6)}
+  if(state==='count'){const n=3-Math.floor(countT/(COUNT_S/3));txt(Math.max(1,n)+'',CX,420,F(900,110),'#141c36','center',8,'#fff')}
+  if(!REEL&&state==='play'&&vt-goT<.6) txt('출발!',CX,420,F(900,54),'#ff5d73','center',8,'#fff');
+  if(ts<1&&state==='play') txt('슬로모션',CX,TOP+28,F(900,16),'#ff5d73','center',4,'#fff');
+  if(state==='done') drawDone();
+}
+function drawDone(){
+  const e=1-Math.pow(1-Math.min(1,doneT/.5),3), od=[...ss].sort((a,b)=>a.rank-b.rank);
+  ctx.fillStyle=`rgba(8,14,36,${.88*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
+  const tab=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(tab<1){ // 시상대 1~3등
+    ctx.globalAlpha=e*(1-tab); const PX=W/2;
+    txt(LBL+' 순위',PX,TOP+40,F(900,18),'#ffd166','center',3);
+    [[1,PX-80,110,.8],[0,PX,150,1.4],[2,PX+80,80,.3]].forEach(([k,x,h,d])=>{const s=od[k],y0=VH-120,pop=Math.min(1,Math.max(0,(doneT-d)/.3));
+      ctx.fillStyle=['#ffd166','#cfd8e8','#e0a96d'][k];ctx.fillRect(x-36,y0-h,72,h);txt(k+1+'등',x,y0-h+24,F(900,20),'#141c36');
+      if(pop>0){head(s,x,y0-h-34-10*(1-pop),26*(.6+.4*pop));if(pop>=1){emo(LUCK[k][0],x+24,y0-h-58,18);txt(s.n,x,y0-h+50,F(900,15),'#141c36')}}});
+    txt('들어온 순서 = '+LBL,PX,VH-90,F(800,14),'#cfe0ff');
+  }
+  if(tab>0){ // 전체 순위표 17줄: 등수 · 헬멧 · 지역 · 크리스마스 한마디
+    ctx.globalAlpha=e*tab;
+    od.forEach((s,k)=>{const y=TOP+12+k*24.4,me=MINE.includes(s.i),last=k===N-1,hi=me||k===0||last,ink=hi?'#141c36':'#fff';
+      pill(30,y,300,21,me?'#fff':k===0||last?'#ffd166':'rgba(255,255,255,.1)');
+      txt(k+1+'',46,y+11,F(900,12),hi?'#141c36':'#9fb1d9');circ(66,y+10.5,6,COLS[s.i]);
+      txt(s.n,78,y+11,F(900,12.5),ink,'left');
+      emo(LUCK[k][0],122,y+10.5,12);txt(LUCK[k][1],134,y+11,F(800,11.5),ink,'left')});
+  }
+  ctx.globalAlpha=1;
+  if(!REEL&&MINE.length){const m=ss[MINE[0]],n=ss[MINE[1]];
+    txt(`내 고향 ${m.n} ${m.rank}등! ${LUCK[m.rank-1][0]}`,W/2,108,F(900,21),'#ffd166','center',4);txt(LUCK[m.rank-1][1],W/2,136,F(800,14),'#fff','center',3);
+    if(n)txt(`vs 지금 사는 ${n.n} ${n.rank}등 ${LUCK[n.rank-1][0]}`,W/2,166,F(900,15),'#bfe0ff','center',3)}
+}
+
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+let mine=[], day=window.DAY||ymd(new Date());
+
+/* ---------- 판 고르기: 날짜마다 후보 K판을 끝까지 미리 돌려 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const FDT=1/30, K=40;
+function simulate(sd,slow,hold=0){reset(sd);slowWin=slow;while(!(state==='done'&&doneT>=hold)&&vt<120)advance(FDT);
+  const win=EV.find(e=>e.type==='win'),go=EV.find(e=>e.type==='go');
+  if(win){const ranks=ss.map(s=>s.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~N이 아님')}
+  const leads=EV.filter(e=>e.type==='lead').length, f2=fins[1]?fins[1].fin-fins[0].fin:9;
+  const fin=EV.find(e=>e.type==='final'), late=EV.filter(e=>e.type==='lead'&&fin&&e.t>fin.t).length;
+  const fell=ss.filter(s=>s.fell), back=fell.length?Math.min(...fell.map(s=>s.rank)):99;
+  return {sd,dur:vt,ev:EV,winT:win?.t,simWin:winSim,play:win?win.t-go.t:99,leads,gap:f2,late,back,falls:fell.length,winner:winner&&winner.i,order:[...ss].sort((a,b)=>a.rank-b.rank).map(s=>s.i)};}
+function pickSeed(d){
+  let best=null;
+  for(let k=0;k<K;k++){
+    const r=simulate(hash(d+'|regiontrack|'+k),null); if(!r.winT) continue;
+    // 레이스 약 16초 · 1등 4번 이상 바뀜 · 마지막 바퀴 역전 · 1·2등 0.3초 안 · 넘어졌던 선수가 5등 안으로
+    const score=Math.abs(r.play-16)/2+Math.max(0,5-r.leads)*.5+(r.late?0:2)+(r.gap>.3?2:0)+(r.back<=5?0:.8);
+    if(!best||score<best.score) best={...r,score};
+  }
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='count')tone(660,.08,.15);if(e.type==='go')tone(1320,.1,.35);if(e.type==='lap')tone(990,.05,.2);
+  if(e.type==='fall')tone(200,.07,.25,'square',80);if(e.type==='final')[0,150,300].forEach(d=>setTimeout(()=>tone(1500,.06,.15),d));
+  if(e.type==='win')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const seeds={}; // 날짜 → 고른 판 (한 번만 계산)
+const pick=d=>seeds[d]??=pickSeed(d);
+let SENT=[];
+function start(){
+  if(!mine.length){$('err').textContent='고향을 먼저 골라 주세요';return}
+  try{localStorage.setItem('rtrack-me',mine.join(','))}catch(e){}
+  reset(pick(day).sd,DEF,mine.slice());slowWin=null;heard=0;form.style.display='none';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?r=부산,경기&d=20261216 → 같은 날짜 판, 받은 사람 화면엔 "친구 고향(부산)은 ○등! 너네 동네는?"
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({r:MINE.map(i=>DEF[i]).join(','),d:day}), m=ss[MINE[0]], n=ss[MINE[1]];
+  const text=m&&state==='done'?`17개 시·도 쇼트트랙 ${LBL}\n내 고향 ${m.n} ${m.rank}등 ${LUCK[m.rank-1][0]}${n?` vs 지금 사는 ${n.n} ${n.rank}등`:''}\n너네 동네는 몇 등?`:`17개 시·도 쇼트트랙: ${LBL} 1등 지역은?`;
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+function paint(){[...$('grid').children].forEach((b,i)=>{const k=mine.indexOf(i);b.className=k===0?'me':k>0?'fr':'';b.setAttribute('aria-pressed',k>=0);b.querySelector('small').textContent=k===0?'고향':k===1?'지금':k>1?'가족':''})}
+function toggle(i){const k=mine.indexOf(i);if(k>=0)mine.splice(k,1);else if(mine.length<4)mine.push(i);else{$('err').textContent='가족은 2명까지예요';return}$('err').textContent='';paint()}
+if(!REEL){
+  DEF.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.innerHTML=`${n}<small></small>`;b.onclick=()=>toggle(i);$('grid').appendChild(b)});
+  const q=new URLSearchParams(location.search), sent=[...new Set((q.get('r')||'').split(',').map(v=>DEF.indexOf(v.trim())).filter(i=>i>=0))].slice(0,4);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent.length){const r=pick(day).order.indexOf(sent[0])+1;$('banner').textContent=`친구 고향(${DEF[sent[0]]})은 ${LBL} ${r}등! 너네 동네는?`;$('banner').hidden=false}
+  try{const v=(localStorage.getItem('rtrack-me')||'').split(',').filter(x=>x!==''&&DEF[+x]).map(Number);if(v.length)mine=v.slice(0,4)}catch(e){}
+  paint();
+  $('go').onclick=start;
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());$('banner').hidden=true;$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day),DEF,[]); state='idle'; // 입력 화면 뒤에는 출발선만
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(form.style.display==='none')advance(dt);else{vt+=dt}sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const t0=performance.now(), best=pickSeed(day), pickMs=performance.now()-t0;
+  const sw=[best.simWin-1,best.simWin+.1], r=simulate(best.sd,sw,HOLD_S);
+  window.PICK={day,sd:best.sd,win:DEF[best.winner],play:+best.play.toFixed(1),leads:best.leads,late:best.late,gap:+best.gap.toFixed(2),falls:best.falls,back:best.back,score:+best.score.toFixed(2),pickMs:Math.round(pickMs)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev;
+  window.NAMES=DEF; window.HOLD=HOLD_S; window.ORDER=[...ss].sort((a,b)=>a.rank-b.rank).map(s=>s.n);
+  reset(best.sd); slowWin=sw;
+  let shown=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
