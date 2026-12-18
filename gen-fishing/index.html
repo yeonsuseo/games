@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>년대생 얼음낚시 · 연말 대박, 제일 많이 낚을 세대는?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 년대생 10팀 얼음 구멍 낚시 20초, 많이 낚은 순서 = 연말 대박 순서 */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.row{display:flex;gap:10px;justify-content:center}
+.row label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:900;color:#cfe0ff}
+.form input{width:78px;height:46px;box-sizing:border-box;text-align:center;font:inherit;font-weight:900;font-size:18px;border-radius:12px;border:2px solid var(--line);background:#0e1a3d;color:#fff}
+.row.big input{width:120px;height:56px;font-size:26px;border-color:var(--gold)}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="년대생 얼음낚시 화면. 얼어붙은 호수에 60년대생부터 10년대생까지 10개 얼음 구멍이 있고, 20초 동안 많이 낚은 순서가 연말 대박 순서예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🎣 년대생 얼음낚시</h1>
+  <p>60년대생부터 10년대생까지 10개 얼음 구멍에서 20초!<br>많이 낚은 순서 = <b>연말 대박 순서</b></p>
+  <div class="row big"><label>내가 태어난 해<input id="m2" inputmode="numeric" maxlength="4" placeholder="1998" autocomplete="off"></label></div>
+  <div class="row"><label>아빠<input id="m0" inputmode="numeric" maxlength="4" placeholder="1970" autocomplete="off"></label><label>엄마<input id="m1" inputmode="numeric" maxlength="4" placeholder="1973" autocomplete="off"></label></div>
+  <div class="row"><label>친구<input id="m3" inputmode="numeric" maxlength="4" autocomplete="off"></label><label>친구<input id="m4" inputmode="numeric" maxlength="4" autocomplete="off"></label></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">태어난 해 4자리 (예: 1998) · 0~4년생은 초반, 5~9년생은 후반<br>같은 날엔 누구나 같은 판</div>
+  <button class="primary" id="go">낚시 시작 🎣</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">다시 넣기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, fish.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 1/30초씩 앞으로만 진행.
+// 물리 없음: 판을 시작할 때 팀마다 입질 시각 목록을 시드로 만들고, 시간이 되면 낚는다. 판은 날짜로만 정해진다(pickSeed) → 같은 날이면 웹·릴스·공유 링크 모두 같은 순위.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210, GAME_T=20, FLY=.6;
+const GY=230, RH=80; // 얼음 구멍 2열 × 5줄 (x 30~330 안전 구역)
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const DEF=['60년대생','70년대 초','70년대 후','80년대 초','80년대 후','90년대 초','90년대 후','00년대 초','00년대 후','10년대생'], N=DEF.length;
+const COLS=['#ff595e','#ff924c','#e6b800','#8ac926','#2ec4b6','#1982c4','#6a4c93','#f15bb5','#00a6e0','#9b5de5'];
+const LBL='연말 대박';
+// 순위별 한마디 (1등 → 꼴찌), 세대 깎아내리는 말 금지. 꼴찌는 장화 수로 바뀜(luck())
+const LUCK=[['🏆','연말 대박 월척'],['💰','보너스 낚을 운'],['🎁','선물 줄줄이'],['🐟','손맛 최고'],['🍀','입질 오는 중'],
+ ['🧧','용돈 낚을 운'],['☕','여유가 곧 대박'],['🎣','큰 거 노리는 중'],['😌','느긋한 연말'],['🥾','내년 입질 예약']];
+console.assert(LUCK.length===N&&COLS.length===N,'팀 수와 운세·색 수가 안 맞음');
+const bucket=y=>y<1970?0:y>=2010?9:1+(Math.floor((y-1970)/10))*2+(y%10>=5?1:0);
+console.assert(bucket(1959)===0&&bucket(1972)===1&&bucket(1975)===2&&bucket(1997)===6&&bucket(2004)===7&&bucket(2009)===8&&bucket(2021)===9,'년대 칸');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(판 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+let fs, BITES, bi, MINE, simT, vt, state, EV, winner, leader, finalOn, ended, doneT, countT, ts, slowWin, parts, goT, flakes, cracks;
+const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(3),s:+simT.toFixed(3),...extra})};
+const cellXY=i=>({x0:30+(i%2)*150,y0:GY+Math.floor(i/2)*RH});
+function reset(sd,mine={}){
+  seed=sd; vseed=sd%2147483646+1; MINE=mine;
+  fs=DEF.map((n,i)=>({i,n,cnt:0,boots:0,last:0,rank:i+1,got:[],bites:[],ph:rnd()*7}));
+  // 입질 시각: 팀마다 기본 간격 1.45~2.15초 × 0.75~1.25
+  BITES=[];
+  for(const f of fs){const base=1.45+rnd()*.7;let t=.3+rnd()*1.3;while(t<GAME_T-.15){const b={t:+t.toFixed(3),i:f.i,kind:'fish',cm:18+Math.floor(rnd()*28)};BITES.push(b);f.bites.push(b);t+=base*(.75+rnd()*.5)}}
+  BITES.sort((a,b)=>a.t-b.t||a.i-b.i);
+  const pickB=(a,b)=>{const c=BITES.filter(x=>x.t>=a&&x.t<=b&&x.kind==='fish');return c.length?c[Math.floor(rnd()*c.length)]:null};
+  // 황금 월척(+3) 3~4번(하나는 마지막 4초 안), 장화(+0) 3~4번
+  const gold=b=>{if(b){b.kind='gold';b.cm=60+Math.floor(rnd()*35)}};
+  for(let k=2+(rnd()<.5);k>0;k--)gold(pickB(3,GAME_T-4));
+  gold(pickB(GAME_T-4,GAME_T-.4));
+  for(let k=3+(rnd()<.5);k>0;k--){const b=pickB(2,GAME_T-1);if(b){b.kind='boot';b.cm=0}}
+  bi=0; simT=0; vt=0; state='count'; EV=[]; winner=null; leader=-1; finalOn=false; ended=false; doneT=0; countT=0; ts=1; goT=0; parts=[];
+  flakes=Array.from({length:46},()=>({x:vr()*W,y:vr()*VH,r:.8+vr()*1.6,v:14+vr()*22,w:vr()*7}));
+  cracks=Array.from({length:14},()=>{const x=vr()*W,y=170+vr()*470,pts=[[x,y]];for(let k=0;k<4;k++){const p=pts[pts.length-1];pts.push([p[0]+(vr()-.5)*60,p[1]+(vr()-.3)*30])}return pts});
+}
+function burst(x,y,c,n,sp){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.5+vr()*.6,r:1.2+vr()*1.8})}}
+// 순위: 마릿수 → 같으면 마지막 물고기 크기(cm) → 같으면 번호
+const order=()=>[...fs].sort((a,b)=>b.cnt-a.cnt||b.last-a.last||a.i-b.i);
+function rankAll(){order().forEach((f,k)=>f.rank=k+1)}
+function step(){
+  simT+=DT;
+  while(bi<BITES.length&&BITES[bi].t<=simT&&BITES[bi].t<=GAME_T){const b=BITES[bi++],f=fs[b.i];
+    if(b.kind==='boot')f.boots++;else{f.cnt+=b.kind==='gold'?3:1;f.last=b.cm}
+    f.got.push(b);ev('catch',{i:b.i,kind:b.kind,n:f.cnt,cm:b.cm});rankAll()}
+  if(!finalOn&&simT>=GAME_T-3){finalOn=true;ev('final')}
+  if(!ended&&simT>.8){const l=order()[0];if(l.i!==leader&&l.cnt>0){leader=l.i;ev('lead',{i:l.i})}}
+  if(!ended&&simT>=GAME_T){ended=true;rankAll();winner=order()[0];ev('end');ev('win',{i:winner.i})}
+}
+
+// 비디오 한 프레임(릴스) 또는 화면 한 프레임(게임)만큼 진행
+const COUNT_S=1.6, END_HOLD=.9, PODIUM_S=3, PAGE_S=3.6, HOLD_S=PODIUM_S+PAGE_S;
+function advance(dt){
+  if(state==='count'){const k=Math.floor(countT/(COUNT_S/3));if(k>=3){state='play';goT=vt;ev('go')}else if(EV.filter(e=>e.type==='count').length<=k)ev('count');countT+=dt}
+  if(state==='play'){
+    ts=slowWin&&simT>=slowWin[0]&&simT<=slowWin[1]?.3:1;
+    const n=Math.round(dt*ts/DT); for(let i=0;i<n;i++) step();
+    if(ended&&simT-GAME_T>END_HOLD){ev('done');state='done';doneT=0}
+  }
+  if(state==='done') doneT+=dt;
+  for(const e of EV.slice(-12))if(e.type==='catch'&&!e.drawn&&simT-e.s>FLY*.85){e.drawn=1;const {x0,y0}=cellXY(e.i);
+    if(e.kind==='gold')burst(x0+124,y0+60,'#ffd166',26,90)}
+  for(const e of EV.slice(-2))if(e.type==='win'&&!e.drawn){e.drawn=1;const {x0,y0}=cellXY(e.i);burst(x0+75,y0+40,'#ffd166',40,140)}
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.95;p.vy*=.95}
+  parts=parts.filter(p=>p.life<p.max);
+  for(const f of flakes){f.y+=f.v*dt;if(f.y>VH+4)f.y-=VH+8}
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function ell(x,y,rx,ry,c){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+const shade=(c,k)=>{const p=[1,3,5].map(j=>parseInt(c.slice(j,j+2),16));return `rgb(${p.map(v=>Math.round(v*k)).join(',')})`};
+function fish(x,y,s,rot,gold){
+  ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(s,s);
+  const body=gold?'#ffc93c':'#7fb3d5',dark=gold?'#e09a00':'#4f86ab';
+  ctx.beginPath();ctx.moveTo(-6,0);ctx.lineTo(-10,-4);ctx.lineTo(-10,4);ctx.closePath();ctx.fillStyle=dark;ctx.fill();
+  ell(0,0,7,3.6,body);ctx.fillStyle=dark;ctx.beginPath();ctx.ellipse(0,1.4,6,1.6,0,0,Math.PI);ctx.fill();
+  circ(4,-1,.9,'#14233d');
+  if(gold){ctx.strokeStyle='#fff6c9';ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(-2,-2.5);ctx.lineTo(2,-2.5);ctx.stroke()}
+  ctx.restore();
+}
+function boot(x,y,s,rot){
+  ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.scale(s,s);
+  ctx.fillStyle='#3d6b4f';ctx.beginPath();ctx.moveTo(-3,-7);ctx.lineTo(2,-7);ctx.lineTo(2,1);ctx.lineTo(7,2);ctx.lineTo(7,5);ctx.lineTo(-3,5);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#2a4a37';ctx.fillRect(-3,3.5,10,1.5);ctx.restore();
+}
+// 털모자 낚시꾼(얼굴 없는 동그란 몸)
+function fisher(x,y,c,s=1,o={}){
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+  ctx.fillStyle='#8a5a3b';ctx.fillRect(-7,8,14,4);ctx.fillRect(-6,12,2,5);ctx.fillRect(4,12,2,5); // 의자
+  circ(0,0,11.5,c);ctx.fillStyle=shade(c,.78);ctx.beginPath();ctx.arc(0,0,11.5,.2,Math.PI-.2);ctx.fill();
+  circ(0,-9,8,shade(c,.62));ctx.fillStyle='#f6f9ff';ctx.fillRect(-8.5,-7,17,3.2);circ(0,-17.5,3.2,'#f6f9ff');
+  if(o.scratch){circ(-6,-12,3,c);txt('?',12,-16,F(900,11),'#ff5d73','center',2.4,'#fff')}
+  ctx.restore();
+}
+function bg(){
+  const g=ctx.createLinearGradient(0,0,0,170);g.addColorStop(0,'#172f5c');g.addColorStop(1,'#3d6699');ctx.fillStyle=g;ctx.fillRect(0,0,W,170);
+  ctx.fillStyle='#34557f';ctx.beginPath();ctx.moveTo(0,150);for(let x=0;x<=W;x+=30)ctx.lineTo(x,128+Math.sin(x*.05)*14+Math.sin(x*.13)*6);ctx.lineTo(W,170);ctx.lineTo(0,170);ctx.fill();
+  for(let k=0;k<18;k++){const x=k*21+(k%3)*5,h=18+(k*7)%14,y=166;ctx.fillStyle='#1d3350';ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-7,y);ctx.lineTo(x+7,y);ctx.fill();ctx.fillStyle='#f4f9ff';ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x-3,y-h+7);ctx.lineTo(x+3,y-h+7);ctx.fill()}
+  const ice=ctx.createLinearGradient(0,166,0,VH);ice.addColorStop(0,'#3e6694');ice.addColorStop(.17,'#9cc4e2');ice.addColorStop(1,'#e6f2fb');ctx.fillStyle=ice;ctx.fillRect(0,166,W,VH-166);
+  ctx.strokeStyle='rgba(120,165,205,.45)';ctx.lineWidth=.7;for(const c of cracks){ctx.beginPath();ctx.moveTo(...c[0]);for(const p of c.slice(1))ctx.lineTo(...p);ctx.stroke()}
+}
+const RANKC=['#ffd166','#dfe6f2','#e0a96d'];
+const slot=k=>{k=Math.min(k,14);const r=Math.floor(k/3),c=k%3;return [112+c*12+(r%2)*4,71-r*7]}; // 얼음 위 물고기 더미 자리(15마리까지 그림)
+function cellBase(f){
+  const {x0,y0}=cellXY(f.i), hx=x0+80, hy=y0+52, lead=state==='play'&&f.rank===1&&f.cnt>0;
+  if(lead){ctx.fillStyle='rgba(255,209,102,.16)';ctx.beginPath();ctx.roundRect(x0+2,y0+1,146,RH-4,10);ctx.fill();ctx.strokeStyle='#ffb703';ctx.lineWidth=2.4;ctx.stroke()}
+  // 구멍 + 물결
+  ell(hx,hy,27,11.5,'#f7fbff');ell(hx,hy,22,8.6,'#1f5282');ell(hx,hy-1.5,18,5.5,'#2d6ea6');
+  const recent=f.got.filter(b=>simT-b.t>=0&&simT-b.t<FLY);
+  for(const b of recent){const u=(simT-b.t)/FLY;ctx.strokeStyle=`rgba(255,255,255,${.8*(1-u)})`;ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(hx,hy,8+u*14,3+u*5,0,0,7);ctx.stroke()}
+  // 다음 입질 0.45초 전부터 찌가 까딱, 낚싯대가 휨
+  const nx=state==='play'?f.bites.find(b=>b.t>simT):null, pre=nx&&nx.t-simT<.45?1-(nx.t-simT)/.45:0;
+  const bend=pre*7+(recent.length?(1-(simT-recent[recent.length-1].t)/FLY)*5:0);
+  const lastBoot=f.got.filter(b=>b.kind==='boot'&&simT-b.t>=0).pop(), scratch=lastBoot&&simT-lastBoot.t<1.3;
+  fisher(x0+28,y0+50,COLS[f.i],1,{scratch});
+  const tx=x0+70-bend*.3,ty=y0+28+bend;
+  ctx.strokeStyle='#5b3b24';ctx.lineWidth=1.8;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x0+36,y0+50);ctx.quadraticCurveTo(x0+52,y0+34+bend*.5,tx,ty);ctx.stroke();
+  const by=hy-1+(pre?Math.sin(vt*40)*1.6+pre*2:Math.sin(vt*2+f.ph)*.6);
+  ctx.strokeStyle='rgba(30,40,60,.7)';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(hx,by);ctx.stroke();
+  circ(hx,by,2.4,'#ff4757');circ(hx,by-1.2,1.2,'#fff');
+  // 얼음 위에 쌓인 물고기(오른쪽) · 장화(의자 옆)
+  let k=0,kb=0;
+  for(const b of f.got){if(simT-b.t<FLY)continue;
+    if(b.kind==='boot'){if(kb<3)boot(x0+9+kb*8,y0+70,.9,0);kb++;continue}
+    if(k<15){const [sx,sy]=slot(k);fish(x0+sx,y0+sy,b.kind==='gold'?1.05:.82,(k%2?.12:-.12),b.kind==='gold')}k++}
+}
+function cellTag(f){
+  const {x0,y0}=cellXY(f.i), me=MINE[f.i];
+  // 이름표: 등수 뱃지 · 년대 · 마릿수
+  pill(x0+5,y0+3,140,21,me?'rgba(255,255,255,.95)':'rgba(16,32,70,.78)');
+  circ(x0+16,y0+13.5,8.6,f.rank<=3&&f.cnt>0?RANKC[f.rank-1]:'#3a4f88');
+  txt(f.rank+'',x0+16,y0+14,F(900,10),f.rank<=3&&f.cnt>0?'#141c36':'#fff');
+  txt(f.n,x0+29,y0+14,F(900,12.5),me?'#141c36':'#fff','left');
+  txt(f.cnt+'마리',x0+140,y0+14,F(900,12),me?'#c0392b':'#ffd166','right');
+  if(me){const hx=x0+80;ctx.font=F(900,8.5);const w=ctx.measureText(me).width+10;pill(hx-w/2,y0+64,w,12,'#fff');txt(me,hx,y0+70.5,F(900,8.5),'#141c36')}
+}
+// 날아오르는 물고기·장화와 떠오르는 글자는 이름표보다 위에
+function cellFly(f){
+  const {x0,y0}=cellXY(f.i), hx=x0+80, hy=y0+52;
+  for(const b of f.got.filter(b=>simT-b.t>=0&&simT-b.t<FLY)){const u=(simT-b.t)/FLY,[sx,sy]=slot(f.got.filter(g=>g.kind!=='boot'&&g.t<b.t).length);
+    const ex=b.kind==='boot'?x0+9+Math.min(f.got.filter(g=>g.kind==='boot'&&g.t<b.t).length,2)*8:x0+sx, ey=b.kind==='boot'?y0+70:y0+sy;
+    const x=hx+(ex-hx)*u, y=hy+(ey-hy)*u-Math.sin(u*Math.PI)*30;
+    if(b.kind==='boot')boot(x,y,1.3,u*5);else fish(x,y,b.kind==='gold'?1.7:1.2,-1.2+u*2.6,b.kind==='gold');
+    if(b.kind==='gold'){ctx.globalAlpha=1-u;for(let j=0;j<5;j++){const a=j*1.26+u*4;circ(x+Math.cos(a)*15,y+Math.sin(a)*10,1.7,'#fff3b0')}ctx.globalAlpha=1}}
+  for(const b of f.got.filter(b=>simT-b.t>=0&&simT-b.t<.9)){const u=(simT-b.t)/.9;ctx.globalAlpha=1-u*u;
+    const [t,c]=b.kind==='gold'?['+3 월척!','#ffd166']:b.kind==='boot'?['장화…','#e6eefc']:['+1','#fff'];
+    txt(t,hx-22,hy-14-u*12,F(900,b.kind==='fish'?12:13),c,'center',3,b.kind==='boot'?'#55607a':'rgba(8,14,36,.85)');ctx.globalAlpha=1}
+}
+function timer(){
+  const left=clamp(GAME_T-simT,0,GAME_T),u=left/GAME_T;
+  pill(30,208,300,15,'rgba(16,32,70,.7)');if(u>0)pill(31.5,209.5,Math.max(12,297*u),12,left<=3?'#ff5d73':'#7fd1ff');
+  txt(`남은 시간 ${Math.ceil(left)}초`,W/2,216,F(900,9.5),'#fff','center',2.4,'rgba(16,32,70,.8)');
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  // 황금 월척 순간 0.4초 화면 흔들림
+  const g=fs.flatMap(f=>f.got).filter(b=>b.kind==='gold'&&simT-b.t>=0&&simT-b.t<.4).pop();
+  if(g){const u=(simT-g.t)/.4;ctx.translate(Math.sin(simT*90)*3*(1-u),Math.cos(simT*70)*2*(1-u))}
+  bg();
+  for(const f of fs)cellBase(f);
+  for(const f of fs)cellTag(f);
+  for(const f of fs)cellFly(f);
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  for(const f of flakes){ctx.globalAlpha=.85;circ(f.x+Math.sin(vt+f.w)*4,f.y,f.r,'#fff')}ctx.globalAlpha=1;
+  if(state!=='done')timer();
+  if(!REEL){txt('🎣 년대생 얼음낚시',W/2,40,F(900,20),'#fff','center',4,'rgba(20,40,90,.5)');
+    txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 뽑은 ${LBL} 순위`,W/2,68,F(700,12),'#fff','center',3,'rgba(20,40,90,.5)');
+    if(state==='play'){const m=Object.keys(MINE).slice(0,3).map(i=>fs[i]);m.forEach((f,k)=>txt(`${MINE[f.i]} ${f.n} 지금 ${f.rank}등`,W/2,106+k*28,F(900,k?14:17),'#ffd166','center',4))}}
+  if(state==='count'){const n=3-Math.floor(countT/(COUNT_S/3));txt(Math.max(1,n)+'',W/2,400,F(900,110),'#fff','center',8,'rgba(20,40,90,.7)')}
+  if(!REEL&&state==='play'&&vt-goT<.6) txt('낚아라!',W/2,400,F(900,50),'#ff5d73','center',8,'#fff');
+  if(!REEL&&state==='play'&&finalOn&&!ended) txt('마지막 한 마리!',W/2,186,F(900,18),'#ff5d73','center',4,'#fff');
+  if(!REEL&&ts<1&&state==='play') txt('슬로모션',W/2,194,F(900,13),'#ff5d73','center',4,'#fff');
+  if(state==='play'&&ended) txt('그만!',W/2,400,F(900,56),'#ff5d73','center',8,'#fff');
+  if(state==='done') drawDone();
+}
+const luck=(k,f)=>k===N-1&&f.boots>0?['🥾',`장화 ${f.boots}켤레=겨울 준비`]:LUCK[k];
+function drawDone(){
+  const e=1-Math.pow(1-Math.min(1,doneT/.5),3), od=[...fs].sort((a,b)=>a.rank-b.rank);
+  ctx.fillStyle=`rgba(8,14,36,${.94*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
+  const pg=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(pg<1){ // 시상대 1~3등
+    ctx.globalAlpha=e*(1-pg); const PX=W/2;
+    txt(LBL+' 순위',PX,TOP+40,F(900,18),'#ffd166','center',3);
+    [[1,PX-84,110,.8],[0,PX,150,1.4],[2,PX+84,80,.3]].forEach(([k,x,h,d])=>{const f=od[k],y0=VH-120,pop=Math.min(1,Math.max(0,(doneT-d)/.3));
+      ctx.fillStyle=RANKC[k];ctx.fillRect(x-38,y0-h,76,h);txt(k+1+'등',x,y0-h+20,F(900,18),'#141c36');
+      if(pop>0){const s=1.3*(.6+.4*pop);fisher(x-8,y0-h-26-8*(1-pop),COLS[f.i],s);fish(x+16,y0-h-40-8*(1-pop),1.6*s,-.9+Math.sin(doneT*6)*.2,k===0);
+        if(pop>=1){emo(LUCK[k][0],x+30,y0-h-66,16);txt(f.n,x,y0-h+44,F(900,13),'#141c36');txt(f.cnt+'마리',x,y0-h+62,F(800,11.5),'#3a3a3a')}}});
+    txt('많이 낚은 순서 = 연말 대박 순서',PX,VH-90,F(800,13),'#cfe0ff');
+  }
+  if(pg>0){ // 순위표 한 장(1~10): 등수 · 색 · 년대 · 마릿수 · 한마디
+    ctx.globalAlpha=e*pg;
+    od.forEach((f,k)=>{const y=TOP+14+k*36,me=MINE[f.i],hi=me||k===0||k===N-1,ink=hi?'#141c36':'#fff',[em,tx]=luck(k,f);
+      pill(30,y,300,30,me?'#fff':hi?'#ffd166':'rgba(255,255,255,.1)');
+      txt(k+1+'',47,y+15.5,F(900,13),hi?'#141c36':'#9fb1d9');ctx.fillStyle=COLS[f.i];ctx.fillRect(59,y+8,10,14);
+      txt(f.n,75,y+15.5,F(900,13.5),ink,'left');txt(f.cnt+'마리',182,y+15.5,F(900,12),hi?'#8a3b00':'#ffd166','right');
+      emo(em,195,y+15,13);txt(tx,206,y+15.5,F(800,11.5),ink,'left')});
+    txt('많이 낚은 순서 = 연말 대박 순서',W/2,TOP+14+N*36+8,F(800,12),'#9fb1d9');
+  }
+  ctx.globalAlpha=1;
+  if(!REEL)result().forEach((l,k)=>txt(l,W/2,104+k*28,F(900,k?13:17),k?'#fff':'#ffd166','center',4));
+}
+// 결과 문장: 엄마·아빠 세대 vs 내 세대
+const FAM=['아빠','엄마','나'];
+function famOf(){return FAM.map(r=>{const i=Object.keys(MINE).find(k=>MINE[k].split('·').includes(r));return i==null?null:{r,f:fs[i]}}).filter(Boolean)}
+function verdict(fam){
+  const best=Math.min(...fam.map(x=>x.f.rank)),w=fam.filter(x=>x.f.rank===best).map(x=>x.r);
+  return w.length>1?`${w.join('랑 ')}는 같은 구멍! 대박도 같이 낚았어요`:`올해 대박은 ${w[0]==='나'?'내':w[0]}가 낚았어요!`;
+}
+function result(){
+  const fam=famOf();if(!fam.length)return [];
+  const me=fam.find(x=>x.r==='나'),par=fam.filter(x=>x.r!=='나'),s=x=>`${x.r} ${x.f.n} ${x.f.rank}등`;
+  if(!par.length){const [em,t]=luck(me.f.rank-1,me.f);return [`내 세대 ${me.f.n} ${me.f.rank}등! ${em}`,t]}
+  return [verdict(fam),par.map(s).join(' · '),me?'vs '+s(me):''].filter(Boolean);
+}
+
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+const year=v=>{v=String(v||'').trim();const n=+v;return /^\d{4}$/.test(v)&&n>=1900&&n<=2030?n:null};
+let day=window.DAY||ymd(new Date());
+
+/* ---------- 판 고르기: 날짜마다 후보 K판을 끝까지 미리 돌려 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const FDT=1/30, K=40;
+function simulate(sd,slow,hold=0){reset(sd);slowWin=slow;while(!(state==='done'&&doneT>=hold)&&vt<120)advance(FDT);
+  const ranks=fs.map(f=>f.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~N이 아님');
+  const od=[...fs].sort((a,b)=>a.rank-b.rank), leads=EV.filter(e=>e.type==='lead').length, gap=od[0].cnt-od[1].cnt;
+  const late=EV.some(e=>e.type==='catch'&&e.kind==='gold'&&e.i===winner.i&&e.s>GAME_T-4)&&EV.some(e=>e.type==='lead'&&e.i===winner.i&&e.s>GAME_T-4);
+  const bootUp=fs.some(f=>f.boots>=2&&f.rank<=5);
+  return {sd,dur:vt,ev:EV,leads,gap,late,bootUp,winner:winner.i,order:od.map(f=>f.i),cnt:od.map(f=>f.cnt),boots:od.map(f=>f.boots)};}
+function pickSeed(d){
+  let best=null;
+  for(let k=0;k<K;k++){
+    const r=simulate(hash(d+'|fish|'+k),null);
+    // 1등 4번 이상 바뀜 · 마지막 4초 안 월척 역전 · 1·2등 차이 1마리 이하 · 장화 2번 낚은 팀이 5등 안(덤)
+    const score=Math.max(0,4-r.leads)*.5+(r.late?0:2)+(r.gap>1?2:r.gap*.3)+(r.bootUp?0:.5);
+    if(!best||score<best.score) best={...r,score};
+  }
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='count')tone(660,.08,.15);if(e.type==='go')tone(880,.1,.4,'sine',1320);
+  if(e.type==='catch'){if(e.kind==='gold')[784,988,1175,1568].forEach((f,i)=>setTimeout(()=>tone(f,.08,.25),i*70));else if(e.kind==='boot')tone(420,.07,.45,'square',140);else if(MINE[e.i])tone(900,.05,.12,'sine',1300)}
+  if(e.type==='final')[0,150,300].forEach(d=>setTimeout(()=>tone(1500,.06,.15),d));
+  if(e.type==='end')tone(1000,.1,.5,'square',600);
+  if(e.type==='win')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const seeds={}; // 날짜 → 고른 판 (한 번만 계산)
+const pick=d=>seeds[d]??=pickSeed(d);
+const ROLES=['아빠','엄마','나','친구','친구'];
+let inputs=[];
+function start(){
+  const raw=ROLES.map((_,k)=>$('m'+k).value.trim());
+  inputs=raw.map(year);
+  if(!inputs[2]){$('err').textContent='내가 태어난 해를 4자리로 적어 주세요 (예: 1998)';$('m2').focus();return}
+  const bad=raw.findIndex((v,k)=>v&&!inputs[k]);if(bad>=0){$('err').textContent=`${ROLES[bad]} 태어난 해는 4자리로 적어 주세요`;$('m'+bad).focus();return}
+  try{localStorage.setItem('fish-me',raw.join(','))}catch(e){}
+  const mine={};
+  inputs.forEach((y,k)=>{if(!y)return;const i=bucket(y),r=ROLES[k];if(!mine[i])mine[i]=r;else if(!mine[i].split('·').includes(r))mine[i]+='·'+r});
+  reset(pick(day).sd,mine);slowWin=null;heard=0;form.style.display='none';$('err').textContent='';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?y=아빠,엄마,나&d=20261218 → 같은 날짜 판, 받은 사람 화면엔 "친구네 집은 아빠 세대가 이겼대요! 너네 집은?"
+function share(){
+  const url=location.href.split('?')[0].split('#')[0]+'?'+new URLSearchParams({y:inputs.slice(0,3).map(y=>y||'').join(','),d:day}), r=result();
+  const text=r.length&&state==='done'?`🎣 년대생 얼음낚시 · ${LBL} 순위\n${r.join('\n')}\n너네 집은 누가 이겼어?`:`🎣 년대생 얼음낚시: 연말 대박, 제일 많이 낚을 세대는?`;
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+function bannerText(sent,od){
+  const rk=y=>od.indexOf(bucket(y))+1, fam=FAM.map((r,k)=>sent[k]?{r,y:sent[k],k:rk(sent[k])}:null).filter(Boolean);
+  if(!fam.length)return '';
+  if(fam.length===1){const x=fam[0];return `친구네 ${x.r==='나'?'친구':x.r}(${DEF[bucket(x.y)]})는 ${LBL} ${x.k}등! 너네 집은?`}
+  const best=Math.min(...fam.map(x=>x.k)),w=fam.filter(x=>x.k===best);
+  if(w.length>1)return '친구네 집은 같은 구멍에서 같이 낚았대요! 너네 집은?';
+  return `친구네 집은 ${w[0].r==='나'?'친구':w[0].r} 세대가 이겼대요! 너네 집은?`;
+}
+console.assert(bannerText([1970,null,1998],[1,6,0,2,3,4,5,7,8,9])==='친구네 집은 아빠 세대가 이겼대요! 너네 집은?'&&bannerText([null,null,1998],[6,1,0,2,3,4,5,7,8,9])==='친구네 친구(90년대 후)는 연말 대박 1등! 너네 집은?','배너');
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=(q.get('y')||'').split(',').slice(0,3).map(year);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent.some(Boolean)){const t=bannerText(sent,pick(day).order);if(t){$('banner').textContent=t;$('banner').hidden=false}}
+  try{(localStorage.getItem('fish-me')||'').split(',').forEach((v,k)=>{if(k<5)$('m'+k).value=v})}catch(e){}
+  $('go').onclick=start;
+  for(let k=0;k<5;k++)$('m'+k).addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());$('banner').hidden=true;$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day)); state='idle'; // 입력 화면 뒤에는 낚싯대 드리운 구멍들만
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(form.style.display==='none')advance(dt);else{vt+=dt;for(const f of flakes){f.y+=f.v*dt;if(f.y>VH+4)f.y-=VH+8}}sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const t0=performance.now(), best=pickSeed(day), pickMs=performance.now()-t0;
+  const sw=[GAME_T-1,GAME_T+.1], r=simulate(best.sd,sw,HOLD_S);
+  console.assert(r.order.join()===best.order.join(),'슬로모션 판과 순위가 다름');
+  window.PICK={day,sd:best.sd,win:DEF[best.winner],leads:best.leads,late:best.late,gap:best.gap,bootUp:best.bootUp,score:+best.score.toFixed(2),pickMs:Math.round(pickMs)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev;
+  window.NAMES=DEF; window.HOLD=HOLD_S; window.GAME_T=GAME_T; window.ORDER=r.order.map(i=>DEF[i]); window.CNT=r.cnt; window.BOOTS=r.boots;
+  reset(best.sd); slowWin=sw;
+  let shown=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
