@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>생일 달 양궁 · 2027 연애운, 큐피드 화살 제일 정확한 달은?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면 + 아래 버튼 줄. 1월생~12월생 궁수 12명이 차례로 한 발씩, 과녁 한가운데(하트)에 가까운 순서 = 2027 연애운 순위 */
+:root{--bg:#1a1030;--panel:#2a1c4d;--line:#4a3578;--ink:#fff5fb;--muted:#c3aedc;--gold:#ffd166;--accent:#ff5d8f;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0716;border-color:transparent}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(22,12,40,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:25px;font-weight:900}
+.form p{margin:0;color:#f3dcff;font-size:13px;font-weight:700;line-height:1.5}
+.form .note{color:var(--muted);font-size:12px}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.zg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:min(300px,100%)}
+.zg button{padding:8px 2px;border-radius:12px;font-size:16px;font-weight:900;display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1}
+.zg button.me{background:var(--gold);color:#2a1a3a;border-color:var(--gold)}
+.zg button.th{background:var(--accent);color:#2a0716;border-color:var(--accent)}
+.zg button.fr{background:#fff;color:#2a1a3a}
+.zg button small{font-size:9px;font-weight:900;min-height:10px}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="생일 달 양궁 화면. 1월생부터 12월생까지 궁수 12명이 차례로 한 발씩 쏴요. 과녁 한가운데 하트에 가까운 순서가 2027 연애운 순위예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🏹 생일 달 양궁</h1>
+  <p>1월생~12월생 궁수 12명이 차례로 한 발씩!<br>한가운데 <b>하트</b>에 가까울수록 <b>2027 연애운</b> 1등</p>
+  <div class="note">생일 쇠는 달로 골라요 (양력·음력 상관없이)</div>
+  <div class="zg" id="zg" role="group" aria-label="태어난 달 고르기: 처음 누른 달이 나, 두 번째는 그 사람, 그다음 친구 최대 2명"></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">① 나 → ② 짝·썸·그 사람 → ③ 친구 (최대 2명)<br>같은 날엔 누구나 같은 판이에요</div>
+  <button class="primary" id="go">활 쏘기 🏹</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">달 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, archery.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 장면 시간 t까지 진행.
+// 판의 모든 일은 1/120초 고정 스텝 step() 안에서만 일어나고, 화살이 꽂히는 자리는 go() 때 시드 난수로 정해진다.
+// 판은 날짜로만 정해진다(pickSeed) → 같은 날이면 웹·릴스·공유 링크 모두 같은 순위.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210, MID=452;
+const TCX=140, TCY=334, TR=104;          // 과녁 중심·반지름(px). 점수 고리 = 반지름의 1/10씩, X(하트) = 0.06 안
+const AX=78, AY=600, BX=104, BY=528;      // 궁수 자리, 활(화살이 떠나는 곳)
+const FLY=.6, XR=.06;
+const FONT=REEL?'P':'"Gothic A1"';
+const MN=[...Array(12)].map((_,i)=>`${i+1}월`);
+const MC=['#e5484d','#f76b15','#d99a00','#74b816','#2f9e44','#12a594','#0090c8','#3e63dd','#6e56cf','#a54fd0','#d6409f','#8a5a44'];
+// 순위별 2027 연애운 한마디 (1등 → 꼴찌). 꼴찌까지 전부 좋은 말, 성별 가정하는 말 없음
+const LUCK=[['💘','큐피드 직통, 연애운 1등'],['💌','연락·고백 타이밍 딱 맞음'],['🌸','봄바람 타고 설렘 도착'],
+  ['☕','썸 시작각, 커피 한 잔부터'],['🤝','소개로 좋은 인연 만남'],['🎬','데이트 약속 술술 잡힘'],['💬','말 한마디로 마음 얻는 해'],
+  ['🍀','오래 본 사이가 특별해짐'],['✨','매력 지수 쭉쭉 상승'],['🎁','생각지 못한 고백 올지도'],['🌙','천천히, 그래서 더 깊게'],
+  ['🏹','화살 아껴 둠, 하반기 몰아치기']];
+const N=12;
+console.assert(LUCK.length===N&&MC.length===N,'선수 수와 한마디 수가 안 맞음');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(판 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const pts=r=>r<XR?11:Math.max(1,10-Math.floor(r*10)); // 11 = X(하트)
+const ptxt=p=>p===11?'X':p+'';
+// 선수 k번째 한 판 길이: 1·2번 2.0초, 3~9번 1.3초, 마지막 3명 1.8초 (조준 → 0.6초 비행 → 점수)
+const aimS=k=>k<2?.5:k<9?.25:.5, afterS=k=>k<2?.9:k<9?.45:.7;
+
+let A, k, state, simT, phT, EV, leader, MINE, parts, fx=true, doneT, ranked, cur;
+const ev=(type,extra={})=>EV.push({type,t:+simT.toFixed(4),...extra});
+function reset(sd,mine=[]){
+  seed=sd; vseed=sd%2147483646+1; MINE=mine;
+  A=Array.from({length:N},(_,i)=>({i,dx:0,dy:0,r:9,p:0,wind:0,done:false,rank:0,ry:i}));
+  k=0; simT=0; EV=[]; leader=-1; parts=[]; doneT=0; ranked=null;
+  go(); state='fly'; phT=0; ev('shoot',{i:0,k:0}); // 첫 프레임부터 1월생 화살이 날아가는 중
+}
+function go(){ // 바람과 꽂힐 자리를 미리 정함(맞바람 세기만큼 옆으로 밀림)
+  cur=A[k]; const w=rnd()*2-1, r0=.015+.5*Math.pow(rnd(),1.5), a=rnd()*Math.PI*2;
+  cur.wind=w; cur.dx=r0*Math.cos(a)+w*.07; cur.dy=r0*Math.sin(a); cur.r=Math.sqrt(cur.dx*cur.dx+cur.dy*cur.dy); cur.p=pts(cur.r);
+  state='aim'; phT=0; ev('go',{i:k,k});
+}
+const shot=()=>A.filter(a=>a.done);
+const order=()=>shot().sort((a,b)=>a.r-b.r||a.i-b.i);
+function settleRank(){const o=order();o.forEach((s,j)=>s.rank=j+1);return o}
+function hit(){
+  const a=cur; a.done=true;
+  const o=settleRank(), L0=o[0].i;
+  ev('hit',{i:a.i,k,p:a.p,r:+a.r.toFixed(4),rank:a.rank});
+  const [x,y]=spot(a);
+  if(a.p===11){burst(x,y,'#ff5d8f',30,90);burst(x,y,'#ffd166',14,70)}else burst(x,y,'#ffffff',8,40);
+  if(L0!==leader){ev('lead',{i:L0,prev:leader,k});leader=L0}
+  state='after'; phT=0;
+}
+function step(){
+  simT+=DT; phT+=DT;
+  if(state==='aim'&&phT>=aimS(k)){state='fly';phT=0;ev('shoot',{i:k,k})}
+  else if(state==='fly'&&phT>=FLY)hit();
+  else if(state==='after'&&phT>=afterS(k)){
+    if(k===N-1){state='done';doneT=0;ranked=settleRank();ev('done')}
+    else {k++;go()}}
+  else if(state==='done')doneT+=DT;
+  if(fx){const o=order(), rest=A.filter(a=>!a.done);
+    [...o,...rest].forEach((a,j)=>{a.ry+=(j-a.ry)*Math.min(1,DT*8)});
+    for(const p of parts){p.life+=DT;p.x+=p.vx*DT;p.y+=p.vy*DT;p.vy+=60*DT;p.vx*=.97}
+    parts=parts.filter(p=>p.life<p.max)}
+}
+const spot=a=>[TCX+a.dx*TR,TCY+a.dy*TR];
+function burst(x,y,c,n,sp){if(!fx)return;for(let j=0;j<n;j++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.4,c,life:0,max:.4+vr()*.5,r:1+vr()*1.8})}}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(22,12,40,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function heart(x,y,s,c){ctx.beginPath();ctx.moveTo(x,y+s*.9);ctx.bezierCurveTo(x-s*1.3,y+s*.1,x-s*.7,y-s*1.0,x,y-s*.35);ctx.bezierCurveTo(x+s*.7,y-s*1.0,x+s*1.3,y+s*.1,x,y+s*.9);ctx.fillStyle=c;ctx.fill()}
+function plate(i,x,y,h=14,alpha=1,suf='생'){ctx.globalAlpha=alpha;const t=MN[i]+suf;ctx.font=F(900,h*.78);const w=ctx.measureText(t).width+h*.8;
+  pill(x-w/2,y-h/2,w,h,MC[i]);ctx.lineWidth=1.2;ctx.strokeStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,h/2);ctx.stroke();
+  txt(t,x,y+.5,F(900,h*.78),'#fff');ctx.globalAlpha=1}
+function badge(i,x,y,r,alpha=1){ctx.globalAlpha=alpha;circ(x,y,r,MC[i]);ctx.lineWidth=1.3;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+  txt(String(i+1),x,y+.5,F(900,r*(i>8?1.05:1.25)),'#fff');ctx.globalAlpha=1}
+const RING=['#f4f1ea','#f4f1ea','#2b2b33','#2b2b33','#3b8fe0','#3b8fe0','#e5484d','#e5484d','#ffcc33','#ffcc33'];
+function target(){
+  // 다리 + 과녁판
+  ctx.strokeStyle='#6b4a2e';ctx.lineWidth=6;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(TCX-50,TCY+40);ctx.lineTo(TCX-70,MID+4);ctx.moveTo(TCX+50,TCY+40);ctx.lineTo(TCX+70,MID+4);ctx.stroke();
+  circ(TCX,TCY,TR+5,'#d9c9a3');
+  for(let j=0;j<10;j++){circ(TCX,TCY,TR*(1-j/10),RING[j]);ctx.strokeStyle=j===2||j===3?'#9aa0b0':'rgba(40,30,30,.35)';ctx.lineWidth=.6;ctx.beginPath();ctx.arc(TCX,TCY,TR*(1-j/10),0,7);ctx.stroke()}
+  const pulse=1+.08*Math.sin(simT*6);heart(TCX,TCY,TR*XR*1.15*pulse,'#ff4f8b');
+}
+function arrowStuck(a,big=1){const [x,y]=spot(a);
+  ctx.save();ctx.translate(x,y);ctx.rotate(.5);ctx.lineCap='round';
+  ctx.strokeStyle='#3a2a1e';ctx.lineWidth=1.6*big;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,13*big);ctx.stroke();
+  ctx.fillStyle=MC[a.i];ctx.beginPath();ctx.moveTo(0,8*big);ctx.lineTo(-3.5*big,15*big);ctx.lineTo(0,13*big);ctx.lineTo(3.5*big,15*big);ctx.closePath();ctx.fill();
+  ctx.restore();circ(x,y,1.6,'#1a1a1a');
+  if(leader===a.i&&state!=='done'){ctx.strokeStyle='#3dff8a';ctx.lineWidth=1.6;ctx.shadowColor='#3dff8a';ctx.shadowBlur=6;ctx.beginPath();ctx.arc(x,y,5.5,0,7);ctx.stroke();ctx.shadowBlur=0}}
+function archer(a,pose){ // 뒤에서 본 궁수: 몸(달 색) + 머리 + 활. pose 0 조준 1 쏜 뒤 2 머리 긁적
+  const x=AX,y=AY;
+  ctx.fillStyle=MC[a.i];ctx.beginPath();ctx.roundRect(x-19,y-50,38,52,14);ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1;ctx.stroke();
+  circ(x,y-62,14,'#3b2a24');circ(x-4,y-67,4,'rgba(255,255,255,.12)');
+  // 팔 + 활 (오른쪽 위로 뻗음)
+  ctx.strokeStyle=MC[a.i];ctx.lineWidth=7;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x+12,y-40);ctx.lineTo(BX+4,BY+6);ctx.stroke();
+  ctx.strokeStyle='#6b3d1e';ctx.lineWidth=3;ctx.beginPath();ctx.arc(BX-10,BY+14,34,-1.55,.25);ctx.stroke();
+  const pull=pose===0?Math.min(1,phT/Math.max(.1,aimS(k)))*7:0;
+  ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(BX-9,BY-20);ctx.lineTo(BX-14-pull,BY+10);ctx.lineTo(BX+22,BY+22);ctx.stroke();
+  if(pose===0){ctx.strokeStyle='#3a2a1e';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(BX-14-pull,BY+10);ctx.lineTo(BX+14,BY-14);ctx.stroke()}
+  if(pose===2){circ(x+10,y-74,4.5,MC[a.i]);txt('?',x+26,y-86,F(900,18),'#ff5d8f','center',3)}
+}
+function flyingArrow(a){const [tx,ty]=spot(a), at=u=>{const e=1-(1-u)*(1-u);return [BX+(tx-BX)*e, BY+(ty-BY)*e-Math.sin(Math.PI*u)*22, 1.4-e]};
+  const u=Math.min(1,phT/FLY), [x,y,s]=at(u), [x2,y2]=at(Math.min(1,u+.03)), ang=Math.atan2(y2-y,(x2-x)||1e-6);
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang);ctx.scale(s,s);ctx.lineCap='round';
+  ctx.strokeStyle='#3a2a1e';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-22,0);ctx.lineTo(6,0);ctx.stroke();
+  ctx.fillStyle='#cfd6e6';ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(4,-3);ctx.lineTo(4,3);ctx.fill();
+  ctx.fillStyle=MC[a.i];ctx.beginPath();ctx.moveTo(-22,0);ctx.lineTo(-28,-5);ctx.lineTo(-17,0);ctx.lineTo(-28,5);ctx.closePath();ctx.fill();
+  ctx.restore();
+  if(fx&&vr()<.5)parts.push({x,y,vx:0,vy:0,c:'rgba(255,255,255,.7)',life:0,max:.2,r:.8*s+.4});
+}
+function bg(){
+  // 노을 경기장
+  const g=ctx.createLinearGradient(0,TOP,0,MID);g.addColorStop(0,'#3b2a6e');g.addColorStop(.6,'#c25a86');g.addColorStop(1,'#f39a6b');ctx.fillStyle=g;ctx.fillRect(0,TOP,W,MID-TOP);
+  ctx.fillStyle='rgba(40,20,60,.55)';for(let j=0;j<46;j++){const h=hash('c'+j),x=(j*8+(h%6)),y=MID-36-((h>>>5)%9);circ(x,y,4+((h>>>9)%3),'rgba(40,20,60,.55)')}
+  ctx.fillRect(0,MID-34,W,34);
+  const gg=ctx.createLinearGradient(0,MID,0,VH);gg.addColorStop(0,'#3d8a4a');gg.addColorStop(1,'#1f4d2b');ctx.fillStyle=gg;ctx.fillRect(0,MID,W,VH-MID);
+  ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=1;for(let j=1;j<5;j++){ctx.beginPath();ctx.moveTo(0,MID+j*38);ctx.lineTo(W,MID+j*38-10);ctx.stroke()}
+  target();
+  // 바람 깃발 (지금 선수 바람: 오른쪽으로 불면 초록)
+  const w=cur&&state!=='done'?cur.wind:0, fxp=232, fyp=468;ctx.strokeStyle='#e8e0d0';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(fxp,fyp+34);ctx.lineTo(fxp,fyp);ctx.stroke();
+  ctx.fillStyle=Math.abs(w)>.6?'#ff8a5b':'#3fca7d';ctx.beginPath();ctx.moveTo(fxp,fyp);ctx.lineTo(fxp+w*16+Math.sin(simT*9)*1.5*(.3+Math.abs(w)),fyp+3.5);ctx.lineTo(fxp,fyp+7);ctx.fill();
+  txt('바람',fxp,fyp+42,F(900,8),'rgba(255,255,255,.75)');
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  bg();
+  for(const a of shot())if(a!==cur||state!=='after')arrowStuck(a);
+  if(cur&&state==='after')arrowStuck(cur,1+.25*Math.max(0,1-phT/.15));
+  for(const p of parts){ctx.globalAlpha=Math.max(0,1-p.life/p.max);circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  if(cur&&state!=='done'){
+    const low=state==='after'&&cur.p<=6;archer(cur,state==='aim'?0:low?2:1);
+    plate(cur.i,AX,AY-92,15);if(MINE.includes(cur.i))me(cur.i,AX,AY-108);
+    if(state==='fly')flyingArrow(cur);
+    if(state==='aim'&&phT<.4)txt(`${MN[cur.i]}생 조준`,AX+70,AY-12,F(900,10),'#ffffff','center',3);
+  }
+  // 점수 (꽂힌 뒤)
+  if(cur&&state==='after'){const p=Math.min(1,phT/.18),sc=1+.3*(1-p),X=cur.p===11;
+    ctx.save();ctx.translate(184,536);ctx.scale(sc,sc);if(X)heart(0,2,22,'#ff4f8b');txt(X?'X':cur.p+'점',0,0,F(900,X?30:34),'#ffffff','center',6);ctx.restore();
+    const tag=X?'하트 명중!':leader===cur.i?(k===0?'1등!':'신기록!'):cur.p<=6?'바람…?!':`지금 ${cur.rank}등`;
+    const hi=X||leader===cur.i;pill(146,566,76,20,hi?'#ffd166':cur.p<=6?'#ff8a5b':'rgba(22,12,40,.6)');txt(tag,184,576.5,F(900,12),hi||cur.p<=6?'#2a1a3a':'#ffffff')}
+  // 오른쪽 실시간 순위 (쏜 선수만 숫자)
+  if(state!=='done'){const SL=31,X0=252;
+    ctx.fillStyle='rgba(22,12,40,.6)';ctx.beginPath();ctx.roundRect(X0,TOP+6,78,N*SL+6,10);ctx.fill();
+    for(const s of A){const y=TOP+10+s.ry*SL, top1=s.rank===1&&leader===s.i, mine=MINE.includes(s.i);
+      pill(X0+3,y,72,SL-4,top1?'#ffd166':mine?'rgba(255,255,255,.9)':'rgba(255,255,255,.12)');
+      const ink=top1||mine?'#2a1a3a':'#f3dcff';
+      txt(s.done?Math.round(s.ry)+1+'':'·',X0+12,y+SL/2-1,F(900,11),ink);
+      badge(s.i,X0+33,y+SL/2-2,10,s.done||s===cur?1:.45);
+      if(s.done)txt(ptxt(s.p),X0+60,y+SL/2-1,F(900,13),s.p===11&&!top1&&!mine?'#ff8fb5':ink)}}
+  // 위 헤더 (밤하늘). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#140a2a');hg.addColorStop(1,'#3b2a6e');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  for(let j=0;j<40;j++){const h=hash('s'+j);ctx.globalAlpha=.3+.5*((h>>>4)%10)/10;circ(h%W,(h>>>10)%(TOP-20),.6+((h>>>3)%3)*.4,'#fff')}ctx.globalAlpha=1;
+  if(!REEL){txt('🏹 생일 달 양궁',W/2,40,F(900,20),'#fff');
+    txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 판 · 2027 연애운 순위`,W/2,68,F(700,12),'#f3dcff');
+    const m=MINE.length?A[MINE[0]]:null;
+    if(m&&state!=='done')txt(m.done?`내 ${MN[m.i]}생 지금 ${m.rank}등 · ${ptxt(m.p)}`:m===cur?`내 ${MN[m.i]}생 쏜다!`:`내 ${MN[m.i]}생 대기 중`,W/2,128,F(900,18),'#ffd166','center',4)}
+  if(state==='done') drawDone();
+}
+const ROLE=['나','그 사람','친구','친구'];
+function me(i,x,y){const j=MINE.indexOf(i),t=ROLE[j];pill(x-(t.length*5+6),y-6,t.length*10+12,12,j===1?'#ff5d8f':'#ffd166');txt(t,x,y+.5,F(900,8.5),'#2a1a3a')}
+const PODIUM_S=3.0, TABLE_S=4.0, HOLD_S=PODIUM_S+TABLE_S+.6;
+function drawDone(){
+  const o=ranked, tab=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(tab<1){ // 시상대: 3등 → 2등 → 1등 차례로
+    ctx.globalAlpha=1-tab;ctx.fillStyle='rgba(22,12,40,.66)';ctx.fillRect(0,TOP,W,VH-TOP);
+    const PX=[180,110,250],PH=[96,66,48],COL=['#ffd166','#e6edf7','#e0a96d'];
+    [[2,.2],[1,.8],[0,1.4]].forEach(([j,d])=>{const s=o[j];const p=Math.min(1,Math.max(0,(doneT-d)/.3));if(p<=0)return;
+      ctx.globalAlpha=(1-tab)*p;const x=PX[j],top=470-PH[j]*p;ctx.fillStyle=COL[j];ctx.fillRect(x-32,top,64,470-top);
+      txt(j+1+'',x,top+18,F(900,22),'#2a1a3a');
+      plate(s.i,x,top-40,22*(1+.15*(j===0?p:0)),(1-tab)*p);txt(s.p===11?'X 하트':s.p+'점',x,top-14,F(900,15),'#ffffff','center',4)});
+    ctx.globalAlpha=1-tab;
+    const p1=Math.min(1,Math.max(0,(doneT-1.6)/.3));
+    if(p1>0){ctx.globalAlpha=(1-tab)*p1;pill(40,500,W-80,64,'#ffd166');badge(o[0].i,84,532,20);
+      txt(`${MN[o[0].i]}생 1등!`,214,522,F(900,22),'#2a1a3a');txt('2027 큐피드 화살 제일 정확',214,548,F(800,12),'#5a3a00')}
+    ctx.globalAlpha=1;
+  }
+  if(tab>0){ // 12줄 순위표: 등수 · ○월생 · 점수 · 한마디 (글자는 x 30~330 안)
+    ctx.globalAlpha=tab;ctx.fillStyle='rgba(22,12,40,.94)';ctx.fillRect(0,TOP,W,VH-TOP);
+    o.forEach((s,j)=>{const y=TOP+6+j*32.5,mine=MINE.includes(s.i),hi=mine||j===0||j===N-1,ink=hi?'#2a1a3a':'#fff';
+      pill(26,y,308,29,mine?'#fff':hi?'#ffd166':'rgba(255,255,255,.1)');
+      txt(j+1+'',42,y+15,F(900,14),hi?'#2a1a3a':'#c3aedc');badge(s.i,64,y+14.5,11.5);
+      ctx.font=F(900,13);const mw=ctx.measureText(MN[s.i]+'생').width;txt(MN[s.i]+'생',80,y+15,F(900,Math.min(13,13*36/mw)),ink,'left');
+      txt(s.p===11?'X':s.p+'점',122,y+15,F(900,12),hi?'#2a1a3a':s.p===11?'#ff8fb5':'#ffd166','left');
+      const t=LUCK[j][1];ctx.font=F(800,12);const w=ctx.measureText(t).width;txt(t,154,y+15,F(800,Math.min(12,12*174/w)),ink,'left')});
+    txt('같은 점수면 하트에 더 가까운 화살이 위',W/2,VH-10,F(800,11),'#ffd166');
+    ctx.globalAlpha=1;
+  }
+  if(!REEL&&MINE.length){const r=result();txt(r[0],W/2,104,F(900,r[0].length>16?16:19),'#ffd166','center',4);
+    txt(r[1],W/2,132,F(800,12),'#fff','center',3);if(r[2])txt(r[2],W/2,156,F(800,12),'#f3dcff','center',3);if(r[3])txt(r[3],W/2,182,F(900,14),'#ffd166','center',3)}
+}
+// 결과 문장: [큰 줄, 한마디, 비교 줄, 판정]
+function result(){const m=A[MINE[0]], th=MINE.length>1?A[MINE[1]]:null, fr=MINE.slice(2).map(i=>A[i]);
+  const L=LUCK[m.rank-1];
+  if(th)return [`나(${MN[m.i]}생) ${m.rank}등 vs 그 사람(${MN[th.i]}생) ${th.rank}등`,`${L[0]} ${L[1]}`,fr.map(f=>`친구 ${MN[f.i]}생 ${f.rank}등`).join(' · '),
+    m.rank<th.rank?'→ 2027 큐피드는 내 편! 💘':'→ 그 사람 화살이 더 정확! 따라가면 됨 💘'];
+  const b=[m,...fr].reduce((a,x)=>x.rank<a.rank?x:a);
+  return [`내 ${MN[m.i]}생 2027 연애운 ${m.rank}등! ${L[0]}`,`${ptxt(m.p)}${m.p===11?' 하트 명중':'점'} · ${L[1]}`,fr.map(f=>`친구 ${MN[f.i]}생 ${f.rank}등`).join(' · '),fr.length?`우리 중 연애운 1등은 ${MN[b.i]}생!`:''];
+}
+
+/* ---------- 판 고르기: 날짜마다 후보 K판을 끝까지 미리 돌려 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const K=80;
+function simulate(sd,hold=0){fx=false;reset(sd);while(!(state==='done'&&doneT>=hold)&&simT<200)step();fx=true;
+  const leads=EV.filter(e=>e.type==='lead'), last=leads[leads.length-1], o=ranked, hits=EV.filter(e=>e.type==='hit');
+  const xs=hits.filter(e=>e.p===11), lows=hits.filter(e=>e.p<=6);
+  return {sd,dur:simT,ev:EV,leads:leads.length,lastK:last.k,midLead:leads.some(e=>e.k>=4&&e.k<=8),win:o[0].i,xs:xs.length,lateX:xs.some(e=>e.k>=6),lows:lows.length,
+    gap:o[0].p-o[1].p,first:hits[0].p,order:o.map(s=>s.i),ps:o.map(s=>s.p)};}
+function pickSeed(d){
+  let best=null;
+  for(let j=0;j<K;j++){
+    const r=simulate(hash(d+'|archery|'+j));
+    // 첫 화살 8~10점 · 1등 4번 이상 바뀜(5~9번째 사이에도 한 번) · 마지막 3명 중 1명이 1등을 뒤집음 · X 1~2번(1번은 7번째 이후) · 6점 이하 1~2번 · 1·2등 같은 점수(아니면 1점 차)
+    const score=Math.max(0,5-r.leads)*1.5+(r.midLead?0:1)+(r.lastK>=N-3?(r.lastK===N-1?0:.3):3)+(r.xs>=1&&r.xs<=2?0:2)+(r.lateX?0:1.5)
+      +(r.lows>=1&&r.lows<=2?0:1.5)+(r.gap===0?0:r.gap===1?.7:2)+(r.first>=8&&r.first<=10?0:1); // 첫 화살(썸네일)은 8~10점
+    if(!best||score<best.score) best={...r,score};
+  }
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+let day=window.DAY||ymd(new Date()), SENT=[];
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='shoot')tone(240,.06,.3,'sine',160);
+  if(e.type==='hit'){tone(180,.1,.12,'square',90);if(e.p===11)[1047,1319,1568].forEach((f,i)=>setTimeout(()=>tone(f,.08,.25),i*70));if(e.p<=6)tone(500,.06,.4,'sine',150)}
+  if(e.type==='lead')tone(880,.08,.2);
+  if(e.type==='done')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const seeds={}; // 날짜 → 고른 판 (한 번만 계산)
+const board=d=>seeds[d]??=pickSeed(d);
+// 달 버튼 12개: 처음 누른 것 = 나, 두 번째 = 그 사람, 다음 = 친구(최대 2). 다시 누르면 빠짐
+let PICKS=[];
+const zg=$('zg');
+MN.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.style.borderColor=MC[i];b.innerHTML=`${n}<small></small>`;b.setAttribute('aria-pressed','false');b.onclick=()=>toggle(i);zg.appendChild(b)});
+function paint(){[...zg.children].forEach((b,i)=>{const j=PICKS.indexOf(i);b.className=j===0?'me':j===1?'th':j>1?'fr':'';b.setAttribute('aria-pressed',j>=0);b.querySelector('small').textContent=j>=0?ROLE[j]:''})}
+function toggle(i){const j=PICKS.indexOf(i);if(j>=0)PICKS.splice(j,1);else if(PICKS.length<4)PICKS.push(i);else{$('err').textContent='친구는 2명까지예요';return}$('err').textContent='';paint()}
+const mi=v=>{const n=parseInt(String(v),10);return n>=1&&n<=12?n-1:-1};
+function start(){
+  if(!PICKS.length){$('err').textContent='내 생일 달을 먼저 골라 주세요';return}
+  for(const i of SENT)if(!PICKS.includes(i)&&PICKS.length<4)PICKS.push(i); paint(); // 보낸 친구 달 = 받은 사람의 '그 사람'
+  try{localStorage.setItem('montharchery-me',PICKS[0])}catch(e){}
+  reset(board(day).sd,PICKS.slice());heard=0;form.style.display='none';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?m=3,10&d=20261219 → 같은 날짜 판 (이름은 안 받음)
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({m:MINE.map(i=>i+1).join(','),d:day});
+  const r=state==='done'&&MINE.length?result():null;
+  const text=r?`🏹 생일 달 양궁 2027 연애운\n${r[0]}${r[3]?' '+r[3]:''}\n너는 몇 월생이야? 나랑 비교해 봐!`:'🏹 생일 달 양궁: 2027 연애운, 큐피드 화살 제일 정확한 달은?';
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=[...new Set((q.get('m')||'').split(',').map(mi).filter(i=>i>=0))].slice(0,4);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent.length){$('banner').textContent='친구가 너랑 2027 연애운을 비교했대요! 너는 몇 월생?';$('banner').hidden=false}
+  try{const v=localStorage.getItem('montharchery-me');if(v!==null&&MN[+v]&&!sent.includes(+v))toggle(+v)}catch(e){}
+  SENT=sent.slice(0,1); paint(); // 보낸 사람 달만 붙임
+  $('go').onclick=start;
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());SENT=[];$('banner').hidden=true;$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day)); cur=null; state='idle'; // 입력 화면 뒤에는 빈 과녁
+  let last=performance.now(), acc=0;
+  const loop=now=>{acc+=Math.min(.05,(now-last)/1000);last=now;
+    if(form.style.display==='none'&&state!=='idle')while(acc>=DT){step();acc-=DT}else acc=0;
+    sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const t0=performance.now(), best=pickSeed(day), pickMs=performance.now()-t0;
+  const r=simulate(best.sd,HOLD_S);
+  console.assert(r.order.join()===best.order.join(),'같은 시드인데 순위가 다름');
+  window.PICK={day,sd:best.sd,win:best.win,leads:best.leads,lastK:best.lastK,xs:best.xs,lateX:best.lateX,lows:best.lows,gap:best.gap,score:+best.score.toFixed(2),pickMs:Math.round(pickMs)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev; window.HOLD=HOLD_S; window.ORDER=r.order; window.PS=r.ps;
+  reset(best.sd);
+  window.frame=t=>{while(simT<t-1e-9)step();draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
