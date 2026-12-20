@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>출생연도 끝자리 허들 레이스 · 2027 금전운 1등 끝자리는?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 끝자리 0~9 선수 10명이 허들 6개 트랙을 동시에, 결승선 들어온 순서 = 2027 금전운 순위 */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:11px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.row{display:flex;gap:10px;justify-content:center}
+.row label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:900;color:#cfe0ff}
+.form input{width:78px;height:46px;box-sizing:border-box;text-align:center;font:inherit;font-weight:900;font-size:18px;border-radius:12px;border:2px solid var(--line);background:#0e1a3d;color:#fff}
+.row.big input{width:130px;height:56px;font-size:24px;border-color:var(--gold)}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px;line-height:1.4}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="출생연도 끝자리 허들 레이스 화면. 끝자리 0부터 9까지 번호판을 단 선수 10명이 허들 6개가 놓인 트랙을 동시에 달려요. 결승선에 들어온 순서가 2027 금전운 순위예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🏃 출생연도 끝자리 허들</h1>
+  <p>끝자리 0~9 선수 10명이 허들 6개를 동시에!<br>결승선 들어온 순서 = <b>2027 금전운 순위</b></p>
+  <div class="row big"><label>내가 태어난 해<input id="y0" inputmode="numeric" maxlength="4" placeholder="예: 1995" autocomplete="off"></label></div>
+  <div class="row"><label>엄마<input id="y1" inputmode="numeric" maxlength="4" placeholder="1968" autocomplete="off"></label><label>아빠<input id="y2" inputmode="numeric" maxlength="4" placeholder="1965" autocomplete="off"></label><label>형제·친구<input id="y3" inputmode="numeric" maxlength="4" autocomplete="off"></label></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">엄마·아빠·형제는 비워도 돼요 · 같은 날엔 누구나 같은 판</div>
+  <button class="primary" id="go">출발 🏃</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">다시 넣기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, hurdle.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 1/30초씩 앞으로만 진행.
+// 달린 거리 x만 계산한다(1/120초 고정 스텝). 판은 날짜로만 정해진다(pickSeed) → 같은 날이면 웹·릴스·공유 링크 모두 같은 순위.
+// 레인·카메라·점프 높이는 그림용이라 순위에 영향 없음.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210;
+const BY=208, LY=258, LH=32, LB=LY+LH*10; // 위 순위 줄, 레인 맨 위, 레인 높이, 레인 맨 아래
+const XL=42, XR=318, D=1250, V0=74; // 10 = 1m, 결승 125m
+const HUR=[110,300,490,680,870,1060], NH=HUR.length;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const N=10, DEF=[...Array(N).keys()];
+const COLS=['#ff595e','#ff924c','#e9b200','#8ac926','#2ec4b6','#1982c4','#6a4c93','#f15bb5','#00a6d6','#9c6644'];
+const LBL='2027 금전운';
+// 순위별 한마디 (1등 → 꼴찌), 13자 안쪽. 꼴찌도 좋은 말
+const LUCK=[['🏆','2027 돈복 1등, 통장 터짐'],['💰','보너스 들어올 운'],['🪙','새는 돈 꽉 막힘'],['📈','투자운 쑥 오름'],['🧧','용돈 두둑한 해'],
+  ['🛍️','할인운 최강'],['☕','커피값 굳는 해'],['🐷','저금통 묵직'],['🌱','씨앗 돈 쑥쑥'],['😎','늦게 크게 터짐']];
+console.assert(LUCK.length===N&&COLS.length===N,'선수 수와 운세·색 수가 안 맞음');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(달리기 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+let rs, MINE, simT, vt, state, EV, winner, winSim, fins, leader, finalOn, doneT, countT, ts, slowWin, parts, pops, goT, cam, TRIPS, hk, crowd, stars, coff;
+const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(3),st:+simT.toFixed(3),...extra})};
+const avgX=()=>rs.reduce((a,s)=>a+s.x,0)/N;
+const sx=x=>XL+(x-cam.b)*cam.k; // 거리 → 화면 x
+function camTarget(){
+  // 다 같이 보이게: 선두 = XR, 뒤에서 둘째 = XL (가까우면 최대 1.25배). 결승선이 가까우면 결승선까지 한 화면에
+  const xs=rs.map(s=>s.x).sort((a,b)=>a-b);
+  let lead=xs[N-1];if(lead>D-300)lead=D+40;lead=Math.min(lead,D+40);
+  let last=Math.min(xs[1],lead);
+  const span=Math.max(1,lead-last),k=Math.min(1.25,(XR-XL)/span);
+  return {k,b:last-((XR-XL)/k-span)/2};
+}
+function reset(sd,mine={}){
+  seed=sd; vseed=sd%2147483646+1; MINE=mine;
+  const lane=[...DEF];for(let k=N-1;k>0;k--){const j=Math.floor(rnd()*(k+1));[lane[k],lane[j]]=[lane[j],lane[k]]}
+  rs=DEF.map(i=>({i,lane:lane[i],x:0,v:0,fin:0,rank:0,p1:rnd()*7,p2:rnd()*7,f1:.4+rnd()*.5,f2:1+rnd()*.8,sk:(rnd()-.5)*.08,trip:0,next:0,tripAt:new Set(),fell:0}));
+  // 넘어짐: 1~2번 허들에 한 명, 3~4번에 한 명, 반쯤은 마지막 허들에서 선두가
+  TRIPS=[{h:Math.floor(rnd()*2),r:1+Math.floor(rnd()*5)},{h:2+Math.floor(rnd()*2),r:Math.floor(rnd()*5)}];
+  if(rnd()<.35)TRIPS.push({h:4,r:Math.floor(rnd()*4)});
+  if(rnd()<.6)TRIPS.push({h:5,r:0});
+  simT=0; vt=0; state=REEL?'title':'count'; EV=[]; winner=null; winSim=0; fins=[]; leader=-1; finalOn=false; doneT=0; countT=0; ts=1; goT=0; hk=0;
+  parts=[]; pops=[]; coff=0; {const c=camTarget();cam={k:c.k,off:c.b-avgX(),b:c.b}}
+  crowd=Array.from({length:150},(_,k)=>({x:vr()*W*2,y:132+Math.floor(k/30)*15+vr()*6,c:['#ff595e','#ffd166','#8ac926','#4cc9f0','#f15bb5','#ffffff'][Math.floor(vr()*6)],p:vr()*7}));
+  stars=Array.from({length:26},()=>({x:vr()*W,y:12+vr()*190,p:vr()*7,r:1+vr()*1.6}));
+}
+function burst(x,y,c,n,sp,g=0){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-sp*.4*(g?1:0),c,g,life:0,max:.6+vr()*.6,r:1.6+vr()*1.6})}}
+const order=()=>[...rs].sort((a,b)=>(a.fin||1e9)-(b.fin||1e9)||b.x-a.x);
+function rankAll(){order().forEach((s,k)=>s.rank=k+1)}
+const TRIP_S=1.25, STOP_S=.6; // 넘어짐: 0.6초 멈춤 + 0.65초 다시 달림
+function step(){
+  simT+=DT;
+  const live=rs.filter(s=>!s.fin), top=live.length?Math.max(...live.map(s=>s.x)):D;
+  // 선두가 그 허들 40 앞에 오면, 아직 그 허들을 안 넘은 선수 중 r번째가 거기서 넘어지게 정함
+  for(const g of TRIPS)if(!g.done&&top>=HUR[g.h]-40){g.done=1;
+    const od=order().filter(s=>!s.fin&&s.x<HUR[g.h]&&!s.tripAt.size),s=od[Math.min(g.r,od.length-1)];if(s)s.tripAt.add(g.h)}
+  for(const s of rs){
+    if(s.fin){s.v*=Math.exp(-1.8*DT);s.x+=s.v*DT;continue} // 결승 뒤 감속
+    const T=V0*(1+s.sk+.07*Math.sin(simT*s.f1+s.p1)+.04*Math.sin(simT*s.f2+s.p2))+Math.min(top-s.x,200)*.06+Math.max(0,top-s.x-110)*.12; // 뒤처지면 따라잡기
+    if(s.trip>0){s.trip-=DT;if(s.trip>TRIP_S-STOP_S)s.v+=(0-s.v)*12*DT;else s.v+=(T-s.v)*2.2*DT}
+    else s.v+=(T-s.v)*(simT<1?4:1.5)*DT;
+    s.x+=s.v*DT;
+    while(s.next<NH&&s.x>=HUR[s.next]){const k=s.next++;if(s.tripAt.has(k)){s.trip=TRIP_S;s.fell++;ev('trip',{i:s.i,k})}}
+    if(s.x>=D){s.fin=simT;fins.push(s);ev('finish',{i:s.i,k:fins.length});
+      if(fins.length===1){winner=s;winSim=simT;ev('win',{i:s.i})}}
+  }
+  if(!winner&&simT>.5){
+    let lead=null; for(const s of rs)if(!s.fin&&(!lead||s.x>lead.x))lead=s;
+    if(lead.i!==leader){leader=lead.i;ev('lead',{i:lead.i})}
+    if(hk<NH&&lead.x>=HUR[hk]-12){ev('hurdle',{k:hk});hk++}
+    if(!finalOn&&lead.x>=HUR[NH-1]-60){finalOn=true;ev('final',{i:lead.i})}
+  }
+}
+
+// 비디오 한 프레임(릴스) 또는 화면 한 프레임(게임)만큼 진행
+const TITLE_S=1.2, COUNT_S=1.6, PODIUM_S=3, PAGE_S=3.6, HOLD_S=PODIUM_S+PAGE_S;
+function advance(dt){
+  if(state==='title'&&vt>=TITLE_S){state='count';countT=0}
+  if(state==='count'){const k=Math.floor(countT/(COUNT_S/3));if(k>=3){state='play';goT=vt;ev('go')}else if(EV.filter(e=>e.type==='count').length<=k)ev('count');countT+=dt}
+  if(state==='play'){
+    ts=slowWin&&simT>=slowWin[0]&&simT<=slowWin[1]?.5:1;
+    const n=Math.round(dt*ts/DT); for(let i=0;i<n;i++) step();
+    if(winner&&((fins.length>=3&&simT-winSim>1)||simT-winSim>3.5)){rankAll();ev('done');state='done';doneT=0}
+  }
+  if(state==='done') doneT+=dt;
+  // 그림용: 카메라·관중·입자 (순위와 무관)
+  const ct=camTarget(),a=Math.min(1,dt*3),ob=cam.b,ref=avgX();cam.k+=(ct.k-cam.k)*a;cam.off+=(ct.b-ref-cam.off)*a;cam.b=ref+cam.off;coff+=(cam.b-ob)*.35*cam.k;
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.g)p.vy+=p.g*dt;else{p.vx*=.95;p.vy*=.95}}
+  parts=parts.filter(p=>p.life<p.max);
+  pops=pops.filter(p=>vt-p.t0<1);
+  for(const e of EV.slice(-4))if((e.type==='win'||e.type==='trip')&&!e.drawn){e.drawn=1;const s=rs[e.i],x=sx(s.x),y=laneY(s)-12;
+    if(e.type==='trip'){burst(x,y,'#ffd166',12,120,420);pops.push({i:s.i,t0:vt})}else burst(x,y,'#ffd166',40,170,300)}
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+function coin(x,y,r){circ(x,y,r,'#c98a00');circ(x,y,r*.78,'#ffd166');txt('₩',x,y+.3,F(900,r*1.1),'#a86f00')}
+const laneY=s=>LY+s.lane*LH+LH-6; // 그 선수 레인의 땅 y
+// 선수: 얼굴 없는 동그란 몸 + 가슴 번호판(끝자리). 시상대·순위표에서도 같은 모양
+function runner(x,y,sc,i,o={}){
+  ctx.save();ctx.translate(x,y);ctx.scale(sc,sc);
+  const c=COLS[i],ph=o.ph||0,air=o.air||0,down=o.down||0;
+  ctx.globalAlpha*=.35;ctx.beginPath();ctx.ellipse(0,0,10-air*.15,2.6,0,0,7);ctx.fillStyle='#000';ctx.fill();ctx.globalAlpha/=.35;
+  ctx.translate(0,-air);
+  if(down){ctx.rotate(-1.35*down);ctx.translate(-4*down,2*down)}
+  ctx.strokeStyle='#1b2540';ctx.lineWidth=2.4;ctx.lineCap='round';
+  const legs=air>3?[[-.9,.5],[.9,-.2]]:[[Math.sin(ph)*.8,0],[-Math.sin(ph)*.8,0]];
+  for(const [a,b] of legs){ctx.beginPath();ctx.moveTo(0,-8);const kx=Math.sin(a)*5,ky=-8+Math.cos(a)*5;ctx.lineTo(kx,ky);ctx.lineTo(kx+Math.sin(a+b)*4,ky+Math.cos(a+b)*4+ (air>3?0:.5));ctx.stroke()}
+  if(o.glow){ctx.shadowColor=o.glow;ctx.shadowBlur=10}
+  circ(0,-17,10,c);ctx.shadowBlur=0;
+  ctx.lineWidth=o.gold?2.2:1;ctx.strokeStyle=o.gold?'#ffd166':'rgba(0,0,0,.35)';ctx.beginPath();ctx.arc(0,-17,10,0,7);ctx.stroke();
+  ctx.beginPath();ctx.roundRect(-6.5,-23.5,13,12,2.5);ctx.fillStyle='#fff';ctx.fill();
+  txt(i+'',0,-17.2,F(900,10.5),'#141c36');
+  ctx.restore();
+}
+function stands(){
+  const g=ctx.createLinearGradient(0,0,0,LY);g.addColorStop(0,'#0c1535');g.addColorStop(.55,'#1b2a5e');g.addColorStop(1,'#2a3a72');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,LY);
+  for(const s of stars){ctx.globalAlpha=.35+.45*Math.abs(Math.sin(vt*2+s.p));circ(s.x,s.y,s.r,'#ffe9a8')}ctx.globalAlpha=1;
+  // 조명탑
+  for(const lx of [40,180,320]){const gl=ctx.createRadialGradient(lx,40,2,lx,40,60);gl.addColorStop(0,'rgba(255,240,200,.55)');gl.addColorStop(1,'rgba(255,240,200,0)');ctx.fillStyle=gl;ctx.fillRect(lx-60,0,120,110);
+    ctx.fillStyle='#fff7d6';ctx.fillRect(lx-12,34,24,8)}
+  // 관중석: 줄마다 점(관중)이 카메라 반대로 살짝 흐름
+  ctx.fillStyle='#22336c';ctx.fillRect(0,124,W,LY-124);
+  for(let r=0;r<5;r++){ctx.fillStyle=r%2?'#26397a':'#2d4286';ctx.fillRect(0,128+r*15,W,13)}
+  ctx.globalAlpha=.32;for(const p of crowd){const x=((p.x-coff)%(W*2)+W*2)%(W*2)-W/2;if(x<-5||x>W+5)continue;circ(x,p.y+Math.sin(vt*5+p.p)*.8,2.2,p.c)}ctx.globalAlpha=1; // 자막 자리라 관중은 흐리게
+  ctx.fillStyle='#152251';ctx.fillRect(0,203,W,LY-203);
+}
+function track(){
+  for(let l=0;l<10;l++){const y=LY+l*LH;ctx.fillStyle=l%2?'#b9493c':'#c4553f';ctx.fillRect(0,y,W,LH)}
+  if(state==='play'&&leader>=0){const s=rs[leader];ctx.fillStyle='rgba(255,209,102,.22)';ctx.fillRect(0,LY+s.lane*LH,W,LH)}
+  ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=1;for(let l=0;l<=10;l++){ctx.beginPath();ctx.moveTo(0,LY+l*LH);ctx.lineTo(W,LY+l*LH);ctx.stroke()}
+  // 출발선 · 결승선(체크무늬) · 10m 눈금
+  const s0=sx(0);if(s0>-5&&s0<W+5){ctx.fillStyle='#fff';ctx.fillRect(s0-1.5,LY,3,LB-LY)}
+  for(let m=100;m<D;m+=100){const x=sx(m);if(x<-10||x>W+10)continue;ctx.fillStyle='rgba(255,255,255,.25)';ctx.fillRect(x-.5,LY,1,LB-LY)}
+  const fx=sx(D);if(fx>-10&&fx<W+20){for(let y=LY,k=0;y<LB;y+=5,k++){ctx.fillStyle=k%2?'#111':'#fff';ctx.fillRect(fx-4,y,4,5);ctx.fillStyle=k%2?'#fff':'#111';ctx.fillRect(fx,y,4,5)}}
+  // 아래 잔디 + 허들 번호 + 결승 표지
+  const g=ctx.createLinearGradient(0,LB,0,VH);g.addColorStop(0,'#2f7d4a');g.addColorStop(1,'#1d5a35');ctx.fillStyle=g;ctx.fillRect(0,LB,W,VH-LB);
+  HUR.forEach((h,k)=>{const x=sx(h);if(x>20&&x<W-20){pill(x-17,LB+6,34,15,'rgba(0,0,0,.35)');txt(`허들 ${k+1}`,x,LB+14,F(800,8.5),'#fff')}});
+  if(fx>36&&fx<W-30){pill(fx-34,LB+5,68,17,'#ffd166');txt('💰 결승',fx,LB+14,F(900,10),'#2a1a00')}
+}
+function hurdle(x,yg){ // 허들: 다리 두 개(발 받침) + 흰·검 줄무늬 가로 막대
+  ctx.strokeStyle='#e8ecf5';ctx.lineWidth=1.8;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-7,yg);ctx.lineTo(x-7,yg-14);ctx.moveTo(x+7,yg);ctx.lineTo(x+7,yg-14);
+  ctx.moveTo(x-10,yg);ctx.lineTo(x-4,yg);ctx.moveTo(x+4,yg);ctx.lineTo(x+10,yg);ctx.stroke();
+  for(let k=0;k<4;k++){ctx.fillStyle=k%2?'#1b2540':'#fff';ctx.fillRect(x-9+k*4.5,yg-18,4.5,5)}
+  ctx.strokeStyle='rgba(0,0,0,.35)';ctx.lineWidth=.6;ctx.strokeRect(x-9,yg-18,18,5);
+}
+// 위 순위 줄: 실시간 1~3등 (전체 순위는 마지막에만)
+function board(){
+  ctx.fillStyle='rgba(8,14,36,.72)';ctx.beginPath();ctx.roundRect(30,BY,300,36,12);ctx.fill();
+  txt('실시간',58,BY+18,F(900,10),'#ffd166');
+  const od=order();
+  for(let k=0;k<3;k++){const s=od[k],x=86+k*66;pill(x,BY+6,60,24,['#ffd166','#e3e8f0','#e0a96d'][k]);txt(k+1+'등',x+15,BY+18.5,F(900,10),'#141c36');
+    circ(x+42,BY+18,9,COLS[s.i]);ctx.beginPath();ctx.roundRect(x+36.5,BY+12.5,11,11,2);ctx.fillStyle='#fff';ctx.fill();txt(s.i+'',x+42,BY+18.4,F(900,9.5),'#141c36')}
+  txt(`허들 ${Math.min(hk,NH)}/${NH}`,310,BY+18,F(800,8.5),'#cfe0ff','right');
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  stands(); track();
+  // 레인 위에서 아래로: 허들 → 선수 (아래 레인이 위 레인을 살짝 덮음)
+  const lead=state==='play'?leader:-1;
+  for(let l=0;l<10;l++){const s=rs.find(r=>r.lane===l),yg=LY+l*LH+LH-6;
+    for(const h of HUR){const x=sx(h);if(x>-10&&x<W+10)hurdle(x,yg)}
+    // 점프: 허들 앞뒤 26 안에서 포물선 (넘어지는 허들에선 반만 뜨고 쓰러짐)
+    let air=0;for(const h of HUR){const d=(s.x-h)/26;if(Math.abs(d)<1)air=15*(1-d*d)}
+    const down=s.trip>0?(s.trip>TRIP_S-STOP_S?1:clamp((s.trip)/(TRIP_S-STOP_S),0,1)):0;
+    if(down)air*=.3;
+    const x=clamp(sx(s.x),14,W+14),me=MINE[s.i];
+    runner(x,yg,1,s.i,{ph:s.x*.32,air,down,gold:s.i===lead,glow:me?'#fff':s.i===lead?'#ffd166':0});
+    if(me){ctx.font=F(900,7.5);const w=ctx.measureText(me).width+10;pill(x-w/2,yg-44-air,w,11,'#fff');txt(me,x,yg-38.5-air,F(900,7.5),'#141c36')}
+  }
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;if(p.g)coin(p.x,p.y,p.r*1.3);else circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  for(const p of pops){const s=rs[p.i],u=(vt-p.t0);txt('앗!',clamp(sx(s.x),30,330),laneY(s)-34-u*14,F(900,15),'#ff5d73','center',4,'#fff')}
+  if(state!=='done')board();
+  if(!REEL){txt('🏃 출생연도 끝자리 허들',W/2,40,F(900,20),'#fff','center',4,'rgba(20,40,90,.5)');
+    txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘의 ${LBL} 레이스`,W/2,68,F(700,12),'#fff','center',3,'rgba(20,40,90,.5)');
+    if(state==='play'){const od=order(),m=[...new Set(DIG.filter(d=>d!=null))].slice(0,2).map(i=>rs[i]);m.forEach((s,k)=>txt(`${MINE[s.i]} 끝자리 ${s.i} 지금 ${od.indexOf(s)+1}등`,W/2,118+k*30,F(900,18),'#ffd166','center',4))}}
+  if(state==='title'){ctx.fillStyle='rgba(8,14,36,.6)';ctx.fillRect(0,330,W,170);txt('출생연도 끝자리 허들',W/2,378,F(800,18),'#bfe0ff','center',4);txt('2027 금전운 1등은?',W/2,424,F(900,28),'#fff','center',6)}
+  if(state==='count'){const n=3-Math.floor(countT/(COUNT_S/3));txt(Math.max(1,n)+'',W/2,420,F(900,110),'#fff','center',8,'rgba(20,40,90,.7)')}
+  if(!REEL&&state==='play'&&vt-goT<.6) txt('출발!',W/2,420,F(900,50),'#ff5d73','center',8,'#fff');
+  if(ts<1&&state==='play') txt('슬로모션',W/2,LB+40,F(900,14),'#ff5d73','center',4,'#fff');
+  if(state==='done') drawDone();
+}
+function drawDone(){
+  const e=1-Math.pow(1-Math.min(1,doneT/.5),3), od=[...rs].sort((a,b)=>a.rank-b.rank);
+  ctx.fillStyle=`rgba(8,14,36,${.88*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
+  const pg=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(pg<1){ // 시상대 1~3등 + 동전 비
+    ctx.globalAlpha=e*(1-pg); const PX=W/2;
+    if(doneT>1.4)for(let k=0;k<22;k++){const x=40+(k*53%280),y=TOP+((doneT-1.4)*150+k*37)%(VH-TOP-40);coin(x,y,4)}
+    txt(LBL+' 순위',PX,TOP+40,F(900,18),'#ffd166','center',3);
+    [[1,PX-80,110,.8],[0,PX,150,1.4],[2,PX+80,80,.3]].forEach(([k,x,h,d])=>{const s=od[k],y0=VH-120,pop=Math.min(1,Math.max(0,(doneT-d)/.3));
+      ctx.fillStyle=['#ffd166','#cfd8e8','#e0a96d'][k];ctx.fillRect(x-36,y0-h,72,h);txt(k+1+'등',x,y0-h+24,F(900,20),'#141c36');
+      if(pop>0){runner(x,y0-h-4-10*(1-pop),1.6*(.6+.4*pop),s.i,{gold:k===0,ph:doneT*6});if(pop>=1){emo(LUCK[k][0],x+24,y0-h-52,18);txt('끝자리 '+s.i,x,y0-h+50,F(900,13),'#141c36')}}});
+    txt('결승선 들어온 순서 = 2027 금전운 순위',PX,VH-90,F(800,13),'#cfe0ff');
+  }
+  if(pg>0){ // 순위표 한 장(1~10): 등수 · 선수 · 끝자리 · 한마디
+    ctx.globalAlpha=e*pg;
+    txt(LBL+' 순위',W/2,TOP+24,F(900,16),'#ffd166');
+    for(let k=0;k<N;k++){const s=od[k],y=TOP+44+k*35,me=MINE[s.i],hi=me||k===0,ink=hi?'#141c36':'#fff';
+      pill(30,y,300,29,me?'#fff':hi?'#ffd166':'rgba(255,255,255,.1)');
+      txt(k+1+'등',52,y+15,F(900,12.5),hi?'#141c36':'#9fb1d9');
+      circ(84,y+14.5,9.5,COLS[s.i]);ctx.beginPath();ctx.roundRect(78.5,y+9,11,11,2);ctx.fillStyle='#fff';ctx.fill();txt(s.i+'',84,y+14.8,F(900,9.5),'#141c36');
+      txt('끝자리 '+s.i,100,y+15,F(900,12.5),ink,'left');emo(LUCK[k][0],176,y+14,13);txt(LUCK[k][1],189,y+15,F(800,12),ink,'left')}
+  }
+  ctx.globalAlpha=1;
+  if(!REEL){result().forEach((l,k)=>txt(l,W/2,104+k*30,F(900,k?15:18),k?'#fff':'#ffd166','center',4))}
+}
+// 결과 문장: 나 vs 가족 (끝자리가 다른 첫 사람)
+const ROLES=['나','엄마','아빠','형제'];
+let DIG=[null,null,null,null]; // 역할별 끝자리
+function result(){
+  if(DIG[0]==null||!rs[0].rank)return [];
+  const me=rs[DIG[0]],o=[1,2,3].find(k=>DIG[k]!=null&&DIG[k]!==DIG[0]);
+  if(o!=null){const f=rs[DIG[o]],nm=ROLES[o];
+    return [`나(${me.i}) ${me.rank}등 vs ${nm}(${f.i}) ${f.rank}등`,me.rank<f.rank?'2027 돈복은 내 쪽! 용돈 협상 우위 💸':`2027 돈복은 ${nm} 쪽! 용돈 협상 고고 💸`]}
+  if([1,2,3].some(k=>DIG[k]!=null))return [`같은 끝자리 ${me.i}, ${me.rank}등!`,'2027 돈복 한 팀! 🤝'];
+  return [`내 끝자리 ${me.i} ${me.rank}등! ${LUCK[me.rank-1][0]}`,LUCK[me.rank-1][1]];
+}
+
+/* ---------- 판 고르기: 날짜마다 후보 K판을 끝까지 미리 돌려 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const FDT=1/30, K=60;
+function simulate(sd,slow,hold=0){reset(sd);slowWin=slow;while(!(state==='done'&&doneT>=hold)&&vt<120)advance(FDT);
+  const win=EV.find(e=>e.type==='win'),go=EV.find(e=>e.type==='go');
+  if(win){const ranks=rs.map(s=>s.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~N이 아님')}
+  const leads=EV.filter(e=>e.type==='lead').length, f2=fins[1]?fins[1].fin-fins[0].fin:9;
+  const fin=EV.find(e=>e.type==='final'), late=EV.filter(e=>e.type==='lead'&&fin&&e.t>fin.t).length;
+  const trips=EV.filter(e=>e.type==='trip'), lastTrip=trips.some(e=>e.k===NH-1&&fin&&e.i===fin.i);
+  const od=[...rs].sort((a,b)=>a.rank-b.rank).map(s=>s.i);
+  return {sd,dur:vt,ev:EV,winT:win?.t,simWin:winSim,play:win?win.t-go.t:99,leads,gap:f2,late,lastTrip,trips:trips.length,winner:winner&&winner.i,order:od,r7:od.indexOf(7)+1};}
+function pickSeed(d){
+  let best=null;
+  for(let k=0;k<K;k++){
+    const r=simulate(hash(d+'|hurdle|'+k),null); if(!r.winT) continue;
+    // 레이스 약 16.5초 · 1등 4번 이상 바뀜 · 마지막 허들에서 선두가 넘어져 역전 · 1·2등 0.1초 안 · 끝자리 7은 2~4등 · 넘어짐 2~3번
+    const score=Math.abs(r.play-16.5)/2+Math.max(0,4-r.leads)*.5+(r.lastTrip&&r.late?0:2.5)+(r.gap>.1?1+Math.min(2,(r.gap-.1)*4):0)+(r.r7>=2&&r.r7<=4?0:3)+(r.trips>=2&&r.trips<=3?0:1);
+    if(!best||score<best.score) best={...r,score};
+  }
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='count')tone(660,.08,.15);if(e.type==='go')tone(880,.1,.4,'sine',1320);if(e.type==='hurdle')tone(500,.05,.18,'sine',900);
+  if(e.type==='trip')tone(700,.07,.45,'square',150);if(e.type==='final')[0,150,300].forEach(d=>setTimeout(()=>tone(1500,.06,.15),d));
+  if(e.type==='win')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+let day=window.DAY||ymd(new Date());
+const seeds={}; // 날짜 → 고른 판 (한 번만 계산)
+const pick=d=>seeds[d]??=pickSeed(d);
+const year=v=>{v=String(v||'').trim();const n=+v;return /^\d{4}$/.test(v)&&n>=1900&&n<=2030?n:null};
+let YEARS=[];
+function start(){
+  const ys=[0,1,2,3].map(k=>$('y'+k).value.trim());
+  if(!year(ys[0])){$('err').textContent='내가 태어난 해를 4자리로 적어 주세요 (예: 1995)';$('y0').focus();return}
+  const bad=[1,2,3].find(k=>ys[k]&&!year(ys[k]));if(bad){$('err').textContent=`${ROLES[bad]} 태어난 해도 4자리로 적어 주세요`;$('y'+bad).focus();return}
+  YEARS=ys.map(year);DIG=YEARS.map(y=>y==null?null:y%10);
+  try{localStorage.setItem('hurdle-me',ys.join(','))}catch(e){}
+  const mine={};DIG.forEach((d,k)=>{if(d==null)return;mine[d]=mine[d]?mine[d]+'·'+ROLES[k]:ROLES[k]});
+  reset(pick(day).sd,mine);slowWin=null;heard=0;form.style.display='none';$('err').textContent='';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?y=9,4,,&d=20261220 (나·엄마·아빠·형제 끝자리) → 같은 날짜 판, 받은 사람 화면엔 비교 배너
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({y:DIG.map(d=>d??'').join(','),d:day}), r=result();
+  const text=r.length&&state==='done'?`🏃 출생연도 끝자리 허들 · ${LBL}\n${r.join('\n')}\n너는 몇 년생? 끝자리 몇 등이야?`:`🏃 출생연도 끝자리 허들: 2027 금전운 1등 끝자리는?`;
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+{const t=result();console.assert(Array.isArray(t),'결과 문장')}
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=(q.get('y')||'').split(',').map(v=>/^\d$/.test(v)?+v:null);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent[0]!=null){const r=pick(day).order.indexOf(sent[0])+1;
+    $('banner').innerHTML=`가족이 너랑 2027 금전운을 비교했대요!<br>(보낸 사람 끝자리 ${sent[0]} → ${r}등) 너는 몇 년생?`;$('banner').hidden=false}
+  try{(localStorage.getItem('hurdle-me')||'').split(',').forEach((v,k)=>{if(k<4)$('y'+k).value=v})}catch(e){}
+  for(let k=0;k<4;k++)$('y'+k).addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  $('go').onclick=start;
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());$('banner').hidden=true;$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day)); state='idle'; // 입력 화면 뒤에는 출발선의 선수들만
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(form.style.display==='none')advance(dt);else{vt+=dt}sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const t0=performance.now(), best=pickSeed(day), pickMs=performance.now()-t0;
+  const sw=[best.simWin-1.3,best.simWin+.15], r=simulate(best.sd,sw,HOLD_S);
+  console.assert(r.order.join()===best.order.join(),'슬로모션을 넣었더니 순위가 다름');
+  window.PICK={day,sd:best.sd,win:best.winner,play:+best.play.toFixed(1),leads:best.leads,late:best.late,lastTrip:best.lastTrip,gap:+best.gap.toFixed(3),trips:best.trips,r7:best.r7,score:+best.score.toFixed(2),pickMs:Math.round(pickMs)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev;
+  window.HOLD=HOLD_S; window.ORDER=r.order;
+  reset(best.sd); slowWin=sw;
+  let shown=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
