@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>12띠 열기구 레이스 · 크리스마스 주간 행운 1등 띠는?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 12띠 열기구가 겨울 하늘로 떠올라 크리스마스 별에 먼저 닿은 순서 = 크리스마스 주간 행운 순위 */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:26px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .lbl{font-size:13px;font-weight:900;color:var(--gold);margin-top:6px}
+.form .row{display:flex;gap:8px;justify-content:center}
+.form label{font-size:13px;font-weight:900;color:var(--gold);display:flex;flex-direction:column;gap:6px;align-items:center}
+.form input{font:inherit;font-size:15px;font-weight:900;text-align:center;width:220px;padding:9px;border-radius:12px;border:1px solid var(--line);background:#0e1a3d;color:var(--ink)}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:min(300px,100%)}
+.grid button{padding:6px 2px;border-radius:12px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.1;background:#0e1a3d}
+.grid button b{font-size:22px;font-weight:400}
+.grid button.me{background:var(--gold);color:#141c36;border-color:var(--gold)}
+.grid button.fr{background:#fff;color:#141c36}
+.grid button small{font-size:9px;font-weight:900;min-height:10px}
+.form .note{color:var(--muted);font-size:12px}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+.hint{color:var(--muted);font-size:12px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="12띠 열기구 레이스 화면. 쥐띠부터 돼지띠까지 열기구 12개가 하늘로 떠올라요. 크리스마스 별에 먼저 닿은 순서가 이번 주 행운 순위예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🎈 12띠 열기구 레이스</h1>
+  <p>쥐띠~돼지띠 열기구 12개가 하늘로 떠올라요<br>별에 먼저 닿은 순서 = <b>크리스마스 주간(12/21~27) 행운 순위</b></p>
+  <label>태어난 해로 찾기<input id="yr" inputmode="numeric" maxlength="4" placeholder="예: 1995" autocomplete="off"></label>
+  <div class="note">띠는 태어난 해 기준이에요 · 아래에서 바로 골라도 돼요</div>
+  <div class="grid" id="grid" role="group" aria-label="띠 고르기: 처음 누른 띠가 나, 다음은 가족 최대 3명"></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">처음 누른 띠 = 나, 다음은 가족 (최대 3)<br>같은 날엔 누구나 같은 판이에요</div>
+  <button class="primary" id="go">레이스 시작 🎈</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">띠 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, balloon.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 1/30초씩 앞으로만 진행.
+// 비행은 1/120초 고정 스텝이라 같은 시드면 같은 판이 나온다. 12띠가 늘 다 날고, 판은 날짜로만 정해진다
+// (pickSeed: 날짜별 후보 판 중 재밌는 판) → 같은 날이면 웹·릴스·공유 링크 모두 같은 순위.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210, BY=212, YT=300, C0=250, D=2500, V0=128, GW=25, X0=30+GW/2;
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+// 12띠 (i = 지지 순서, 쥐=0). (태어난 해-4)%12 = i
+const ZN=['쥐','소','호랑이','토끼','용','뱀','말','양','원숭이','닭','개','돼지'];
+const ZE=['🐭','🐮','🐯','🐰','🐲','🐍','🐴','🐑','🐵','🐔','🐶','🐷'];
+const DEF=ZN.map(n=>n+'띠'), N=DEF.length;
+const BIG=[7]; // 양띠(2027 정미년 주인공): 한때 선두였다가 1등은 못 하는 판 우선
+const COLS=['#5b9bff','#ffc53a','#3fca7d','#2ec4b6','#c9a227','#ff5a6a','#fb5607','#f4a259','#9aa5b8','#f15bb5','#8d6e63','#3a6df0'];
+const LBL='크리스마스 주간 행운';
+// 순위별 이번 주(12/21~27) 한마디 (1등 → 꼴찌). 꼴찌까지 전부 좋은 말
+const LUCK=[['🌟','산타가 제일 먼저 찾는 띠'],['💰','연말 보너스 기운 가득'],['🎁','원하던 선물 받을 운'],['🤝','송년회에서 귀인 만남'],
+  ['💌','반가운 연락이 옴'],['🍰','케이크 한 조각 더 받음'],['🎄','크리스마스 계획 술술'],['🛍️','세일 득템 운'],
+  ['😂','웃을 일 많은 한 주'],['☕','따뜻한 커피 얻어 마심'],['🧣','포근한 집콕 행운'],
+  ['😎','늦게 떴지만 경치 1등']];
+console.assert(LUCK.length===N&&COLS.length>=N&&ZE.length===N,'띠 수와 운세·색 수가 안 맞음');console.assert((2027-4)%12===7&&(1996-4)%12===0,'띠 계산');
+console.assert(X0-GW/2>=30&&X0+GW*(N-1)+GW/2<=330,'열기구 줄이 안전 구역(x 30~330) 밖');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(비행 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+let bs, MINE, simT, vt, state, EV, winner, winSim, fins, leader, finalOn, lateDone, lateOn, CL, doneT, countT, ts, slowWin, cam, parts, snow, goT;
+const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(3),...extra})};
+function reset(sd,mine=[]){
+  seed=sd; vseed=sd%2147483646+1; MINE=mine;
+  bs=DEF.map((n,i)=>{const bo=[];let t=.8+rnd()*2;while(t<15){bo.push(t);t+=3+rnd()*4}
+    return {i,n,x:X0+i*GW,h:0,v:0,fin:0,rank:0,ry:i,boost:0,block:0,bo,
+      p1:rnd()*7,p2:rnd()*7,f1:.4+rnd()*.5,f2:1+rnd()*.8,sk:(rnd()-.5)*.06,led:false}});
+  // 구름 막힘: 3~14초 사이 2~3번, 그때 1~6등 중 하나. 마지막 15% 구간에서 선두가 구름에 걸리는 판도 있음(lateOn)
+  CL=[];{let t=3+rnd()*2.5;const n=2+(rnd()<.5);for(let k=0;k<n;k++){CL.push({t,r:Math.floor(rnd()*6)});t+=3+rnd()*3.5}}
+  lateOn=rnd()<.7; lateDone=false;
+  simT=0; vt=0; state=REEL?'title':'count'; EV=[]; winner=null; winSim=0; fins=[]; leader=-1; finalOn=false; doneT=0; countT=0; ts=1; goT=0;
+  cam=C0; parts=[];
+  snow=Array.from({length:55},()=>({x:vr()*W,y:vr()*VH,s:.6+vr()*1.4,v:14+vr()*26,p:vr()*7}));
+}
+function burst(x,y,c,n,sp){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.5+vr()*.6,r:1.2+vr()*1.8})}}
+const order=()=>[...bs].sort((a,b)=>(a.fin||1e9)-(b.fin||1e9)||b.h-a.h);
+function block(s){if(s.fin||s.block>0)return;s.block=.6;s.boost=0;ev('cloud',{i:s.i})}
+function step(){
+  simT+=DT;
+  let top=-1e9; for(const s of bs) if(!s.fin) top=Math.max(top,s.h);
+  const od=order();
+  for(const c of CL) if(!c.done&&simT>=c.t){c.done=1;block(od[c.r])}
+  if(lateOn&&!lateDone&&!winner&&od[0].h>D*.85){lateDone=true;block(od[0])}
+  for(const s of bs){
+    if(s.fin){s.v*=.99;s.h+=s.v*.3*DT;continue}
+    if(s.bo.length&&simT>=s.bo[0]){s.bo.shift();if(s.block<=0){s.boost=1;ev('boost',{i:s.i})}}
+    // 목표 속도: 열기구마다 다른 바람 물결 + 뒤처지면 따라잡기(무리 안에선 약하게, 많이 처지면 세게)
+    const gap=top-s.h;
+    let T=V0*(1+s.sk+.09*Math.sin(simT*s.f1+s.p1)+.05*Math.sin(simT*s.f2+s.p2))+Math.min(gap,220)*.08+Math.max(0,gap-170)*.6;
+    if(s.boost>0){s.boost-=DT;T*=1.6}
+    if(s.block>0){s.block-=DT;T*=.06}
+    s.v+=(T-s.v)*(s.block>0?6:1.6)*DT; s.h+=s.v*DT;
+    if(s.h>=D){s.fin=simT;fins.push(s);ev('finish',{i:s.i,k:fins.length});
+      if(fins.length===1){winner=s;winSim=simT;ev('win',{i:s.i})}}
+  }
+  // 선두 바뀜 (출발 1초 뒤부터)
+  if(!winner&&simT>1){
+    const lead=od[0];
+    if(lead.i!==leader){leader=lead.i;ev('lead',{i:lead.i,h:Math.round(lead.h)})}
+    if(simT>2)lead.led=true;
+    if(!finalOn&&lead.h>D-420){finalOn=true;ev('final',{i:lead.i})}
+  }
+}
+
+// 비디오 한 프레임(릴스) 또는 화면 한 프레임(게임)만큼 진행
+const TITLE_S=1.2, COUNT_S=1.6, PODIUM_S=3, HOLD_S=PODIUM_S+3.6;
+function advance(dt){
+  if(state==='title'&&vt>=TITLE_S){state='count';countT=0}
+  if(state==='count'){const k=Math.floor(countT/(COUNT_S/3));if(k>=3){state='play';goT=vt;ev('go')}else if(EV.filter(e=>e.type==='count').length<=k)ev('count');countT+=dt}
+  if(state==='play'){
+    ts=slowWin&&simT>=slowWin[0]&&simT<=slowWin[1]?.5:1;
+    const n=Math.round(dt*ts/DT); for(let i=0;i<n;i++) step();
+    if(winner&&fins.length===1&&!winner.pop){winner.pop=1;burst(winner.x,sy(D)-12,'#ffd166',46,150)}
+    // 1등 닿고 3등까지 닿으면(최대 4초) 시상대
+    if(winner&&((fins.length>=3&&simT-winSim>1.2)||simT-winSim>4)){order().forEach((s,k)=>s.rank=k+1);ev('done');state='done';doneT=0}
+  }
+  if(state==='done') doneT+=dt;
+  // 카메라: 맨 위 선두를 y=YT에 두고 따라가다, 별(결승)에서 멈춤. 처음엔 마을 지붕이 보이게
+  let lead=-1e9; for(const s of bs) lead=Math.max(lead,s.fin?D:s.h);
+  const tgt=Math.max(C0,Math.min(lead,D)+45); cam+=(tgt-cam)*Math.min(1,dt*5); // 선두는 y=YT+45, 별(결승)이 보이면 거기서 멈춤 → 별이 위 순위 줄에 안 가림
+  order().forEach((s,k)=>s.ry+=(k-s.ry)*Math.min(1,dt*7));
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.95;p.vy*=.95}
+  parts=parts.filter(p=>p.life<p.max);
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+const sy=h=>YT+(cam-h);
+const mix=(a,b,k)=>'#'+[0,2,4].map(j=>Math.round(parseInt(a.substr(1+j,2),16)*(1-k)+parseInt(b.substr(1+j,2),16)*k).toString(16).padStart(2,'0')).join('');
+// 머리(띠 동물) — 순위표·시상대
+function head(s,x,y,r){
+  circ(x,y,r,'#fff');ctx.lineWidth=r*.2;ctx.strokeStyle=COLS[s.i];ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+  emo(ZE[s.i],x,y,r*1.3);
+}
+function star5(x,y,r,c,rot=-Math.PI/2){ctx.beginPath();for(let k=0;k<10;k++){const a=rot+k*Math.PI/5,rr=k%2?r*.45:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+function puff(x,y,k,a){ctx.globalAlpha=a;for(const [dx,dy,r] of [[-12,2,8],[-4,-4,10],[6,-2,9],[13,3,7],[0,5,9]])circ(x+dx*k,y+dy*k,r*k,'#f2f5ff');ctx.globalAlpha=1}
+function balloon(s){
+  let y=sy(s.h); const x=s.x, me=MINE.includes(s.i), low=y>VH-34;
+  if(low) y=VH-34; // 많이 처진 열기구는 화면 아래 끝에 붙여 그림
+  if(y<TOP-40) return;
+  const sw=Math.sin(vt*1.7+s.p1)*1.2; // 살랑살랑
+  ctx.save();ctx.translate(x+sw,y);
+  // 줄 + 바구니
+  ctx.strokeStyle='rgba(60,40,25,.9)';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(-7,9);ctx.lineTo(-3.5,17);ctx.moveTo(7,9);ctx.lineTo(3.5,17);ctx.stroke();
+  // 버너 불꽃 (부스트 = 크게, 출발 직후 다 같이 크게)
+  const big=s.boost>0||(state==='play'&&simT<1.2)||(state!=='play'&&state!=='done'), fl=(big?9:4)*(1+.25*Math.sin(vt*40+s.p2));
+  if(!s.fin&&s.block<=0){const g=ctx.createLinearGradient(0,16,0,16-fl);g.addColorStop(0,'#ffe066');g.addColorStop(1,'rgba(255,90,40,0)');
+    ctx.beginPath();ctx.moveTo(-2.6,16);ctx.quadraticCurveTo(0,16-fl*1.3,2.6,16);ctx.fillStyle=g;ctx.fill()}
+  ctx.fillStyle='#8a5a2b';ctx.fillRect(-4,17,8,6);ctx.fillStyle='#6b4420';ctx.fillRect(-4,17,8,1.6);
+  // 풍선 (띠 색 + 밝은 세로 줄)
+  if(me||s.i===leader&&state==='play'){ctx.shadowColor=me?'#fff':'#ffd166';ctx.shadowBlur=14}
+  ctx.beginPath();ctx.moveTo(-6,10);ctx.bezierCurveTo(-15,2,-13,-17,0,-17);ctx.bezierCurveTo(13,-17,15,2,6,10);ctx.closePath();
+  ctx.fillStyle=COLS[s.i];ctx.fill();ctx.shadowBlur=0;
+  ctx.save();ctx.clip();ctx.fillStyle='rgba(255,255,255,.28)';ctx.fillRect(-7.5,-18,4,30);ctx.fillRect(3.5,-18,4,30);
+  ctx.fillStyle='rgba(255,255,255,.18)';ctx.beginPath();ctx.ellipse(-5,-10,3,5,-.4,0,7);ctx.fill();ctx.restore();
+  if(s.i===leader&&state==='play'){ctx.lineWidth=1.6;ctx.strokeStyle='#ffd166';ctx.stroke()}
+  circ(0,-4,7.6,'rgba(255,255,255,.92)');emo(ZE[s.i],0,-4,11);
+  ctx.restore();
+  // 띠 이름 (바구니 아래)
+  txt(ZN[s.i],x,y+29,F(900,ZN[s.i].length>2?6.5:7.5),'#fff','center',2.6);
+  if(me){pill(x-10,y-31,20,10,'#fff');txt(s.i===MINE[0]?'나':'가족',x,y-25.8,F(900,s.i===MINE[0]?7.5:6.5),'#141c36')}
+  if(low&&state==='play'){ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.moveTo(x-3,VH-6);ctx.lineTo(x+3,VH-6);ctx.lineTo(x,VH-2);ctx.fill()}
+  // 구름에 걸림
+  if(s.block>0&&!s.fin){puff(x,y-2,1.05,.93);txt('앗!',x,y-30,F(900,10),'#ff5d73','center',3,'#fff')}
+}
+function sky(){
+  const p=clamp(cam/D,0,1);
+  const g=ctx.createLinearGradient(0,TOP,0,VH);
+  g.addColorStop(0,mix('#3b3f86','#0c1438',p));g.addColorStop(.6,mix('#b0628f','#232a6b',p));g.addColorStop(1,mix('#ffae6b','#3a3f8f',p));
+  ctx.fillStyle=g;ctx.fillRect(0,TOP,W,VH-TOP);
+  // 별빛 (높이 올라갈수록 많이)
+  for(let k=0;k<70;k++){const h=hash('s'+k),x=h%W,y=TOP+(h>>>9)%(VH-TOP),a=clamp(p*1.4-((h>>>20)%10)/14,0,1)*(.6+.4*Math.sin(vt*3+k));if(a>0){ctx.globalAlpha=a;circ(x,y,.6+(h>>>4)%3*.3,'#fff')}}ctx.globalAlpha=1;
+  // 구름층 (월드 높이에 고정 → 오르면 아래로 지나감)
+  const c0=Math.floor((cam-VH)/130);
+  for(let r=c0;r<c0+6;r++){if(r<2)continue;const h=hash('c'+r),y=sy(r*130+(h%60));if(y<TOP-20||y>VH+20)continue;
+    puff(((h>>>5)%W),y,1.4+(h>>>3)%3*.3,.45);puff(((h>>>13)%W),y+30,1.1+(h>>>7)%3*.3,.35)}
+  // 새 떼 (가끔)
+  for(let r=Math.floor((cam-VH)/400);r<Math.floor(cam/400)+2;r++){if(r<1||hash('b'+r)%3)continue;const h=hash('b'+r),y=sy(r*400+150),x0=((h>>>4)%200)+60+Math.sin(vt*.5)*20;
+    ctx.strokeStyle='rgba(30,30,60,.55)';ctx.lineWidth=1.1;for(let k=0;k<5;k++){const bx=x0+k*10-(k%2)*4,by=y+Math.abs(k-2)*6,fl=Math.sin(vt*9+k)*2;ctx.beginPath();ctx.moveTo(bx-4,by-fl);ctx.lineTo(bx,by);ctx.lineTo(bx+4,by-fl);ctx.stroke()}}
+  // 마을 지붕 (땅 = 높이 0 아래)
+  const gy=sy(-22);
+  if(gy<VH+80){
+    ctx.fillStyle='#1d2350';ctx.beginPath();ctx.moveTo(0,gy+10);for(let x=0;x<=W;x+=40)ctx.lineTo(x,gy-10-14*Math.abs(Math.sin(x*.03+2)));ctx.lineTo(W,VH+90);ctx.lineTo(0,VH+90);ctx.fill();
+    for(let k=0;k<9;k++){const h=hash('h'+k),x=k*42-6+(h%10),w=30+(h>>>4)%12,hh=18+(h>>>8)%12,y=gy+8+(h>>>12)%14;
+      ctx.fillStyle=['#5b3a3a','#3c4a6b','#6b4a3a','#2f4f5f'][k%4];ctx.fillRect(x,y-hh,w,hh+80);
+      ctx.fillStyle='#ffd27a';for(let j=0;j<2;j++)ctx.fillRect(x+5+j*(w-14),y-hh+6,5,6);
+      ctx.fillStyle='#f4f8ff';ctx.beginPath();ctx.moveTo(x-4,y-hh+1);ctx.lineTo(x+w/2,y-hh-14);ctx.lineTo(x+w+4,y-hh+1);ctx.fill()}
+    ctx.fillStyle="#e9f0ff";ctx.fillRect(0,gy+26,W,VH)}
+  // 결승: 크리스마스 별 + 금빛 줄
+  const fy=sy(D);
+  if(fy>TOP-60&&fy<VH+20){
+    ctx.setLineDash([6,5]);ctx.strokeStyle='rgba(255,209,102,.85)';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(30,fy-17);ctx.lineTo(330,fy-17);ctx.stroke();ctx.setLineDash([]);
+    const r=16+1.5*Math.sin(vt*4);ctx.shadowColor='#ffd166';ctx.shadowBlur=22;star5(W/2,fy-40,r,'#ffd166');ctx.shadowBlur=0;star5(W/2,fy-40,r*.55,'#fff6c9');
+    pill(W/2+26,fy-48,88,15,'#ff5d73');txt('⭐ 크리스마스 별',W/2+70,fy-40.3,F(900,9),'#fff')}
+}
+// 위 순위 줄: 실시간 1~3등 + 고도
+function board(){
+  ctx.fillStyle='rgba(8,14,36,.72)';ctx.beginPath();ctx.roundRect(30,BY,300,34,12);ctx.fill();
+  txt('실시간',56,BY+17,F(900,9.5),'#ffd166');
+  const od=order();
+  for(let k=0;k<3;k++){const s=od[k],x=80+k*70;pill(x,BY+5,66,24,['#ffd166','#e3e8f0','#e0a96d'][k]);txt(k+1+'',x+9,BY+17.5,F(900,10),'#141c36');
+    emo(ZE[s.i],x+22,BY+17,13);txt(ZN[s.i],x+31,BY+17.5,F(900,ZN[s.i].length>2?8:9.5),'#141c36','left')}
+  const lead=Math.max(...bs.map(s=>s.fin?D:s.h));
+  txt('고도',306,BY+11.5,F(800,7.5),'#cfe0ff');txt(Math.round(clamp(lead/D,0,1)*100)+'%',306,BY+23,F(900,10),'#fff');
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  sky();
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  for(const s of [...bs].sort((a,b)=>MINE.includes(a.i)-MINE.includes(b.i)||(a.i===leader)-(b.i===leader))) balloon(s);
+  // 위 헤더 (밤하늘 + 눈). 릴스는 여기 자막
+  const hg=ctx.createLinearGradient(0,0,0,TOP);hg.addColorStop(0,'#070d26');hg.addColorStop(1,'#18244f');ctx.fillStyle=hg;ctx.fillRect(0,0,W,TOP);
+  const fg=ctx.createLinearGradient(0,TOP,0,TOP+30);fg.addColorStop(0,'rgba(24,36,79,.8)');fg.addColorStop(1,'rgba(24,36,79,0)');ctx.fillStyle=fg;ctx.fillRect(0,TOP,W,30);
+  for(const f of snow){const y=(f.y+vt*f.v)%VH,x=(f.x+Math.sin(vt+f.p)*8+W)%W;ctx.globalAlpha=y<TOP?.8:.45;circ(x,y,f.s,'#fff')}ctx.globalAlpha=1;
+  if(state!=='done')board();
+  if(!REEL){txt('🎈 12띠 열기구 레이스',W/2,40,F(900,20),'#fff');
+    const me=bs[MINE[0]];txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 뽑은 ${LBL} 순위`,W/2,68,F(700,12),'#cfe0ff');
+    if(me&&state!=='done')txt(`내 ${ZE[me.i]} ${me.n} 지금 ${Math.round(me.ry)+1}등`,W/2,130,F(900,18),'#ffd166','center',4)}
+  if(state==='title'){ctx.fillStyle='rgba(8,14,36,.6)';ctx.fillRect(0,330,W,170);txt('12띠 열기구',W/2,378,F(800,18),'#bfe0ff','center',4);txt('행운 1등은?',W/2,424,F(900,30),'#fff','center',6)}
+  if(state==='count'){const n=3-Math.floor(countT/(COUNT_S/3));txt(Math.max(1,n)+'',W/2,420,F(900,110),'#fff','center',8)}
+  if(!REEL&&state==='play'&&vt-goT<.6) txt('출발!',W/2,420,F(900,60),'#ff5d73','center',8,'#fff');
+  if(state==='done') drawDone();
+}
+function drawDone(){
+  const e=1-Math.pow(1-Math.min(1,doneT/.5),3), od=[...bs].sort((a,b)=>a.rank-b.rank);
+  ctx.fillStyle=`rgba(8,14,36,${.86*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
+  const pod=doneT<PODIUM_S, tab=clamp((doneT-PODIUM_S)/.4,0,1);
+  if(pod||tab<1){ // 시상대 1~3등
+    ctx.globalAlpha=e*(1-tab);
+    const PX=W/2;
+    txt(LBL+' 순위',PX,TOP+40,F(900,18),'#ffd166','center',3);
+    star5(PX,TOP+96,22+2*Math.sin(vt*4),'#ffd166');
+    [[1,PX-80,110,.8],[0,PX,150,1.4],[2,PX+80,80,.3]].forEach(([k,x,h,d])=>{const s=od[k],y0=VH-120,pop=clamp((doneT-d)/.3,0,1);
+      ctx.fillStyle=['#ffd166','#cfd8e8','#e0a96d'][k];ctx.fillRect(x-36,y0-h,72,h);txt(k+1+'등',x,y0-h+24,F(900,20),'#141c36');
+      if(pop>0){head(s,x,y0-h-34-10*(1-pop),26*(.6+.4*pop));if(pop>=1){emo(LUCK[k][0],x+24,y0-h-58,18);txt(s.n,x,y0-h+50,F(900,s.n.length>3?13:15),'#141c36')}}});
+    txt('별에 먼저 닿은 순서 = 이번 주 행운',PX,VH-90,F(800,14),'#cfe0ff');
+  }
+  if(tab>0){ // 전체 순위표 12줄: 등수 · 동물 · 띠 · 이번 주 한마디
+    ctx.globalAlpha=e*tab;
+    od.forEach((s,k)=>{const y=TOP+14+k*34,me=MINE.includes(s.i),last=k===N-1,hi=me||k===0||last,ink=hi?'#141c36':'#fff';
+      pill(30,y,300,30,me?'#fff':k===0||last?'#ffd166':'rgba(255,255,255,.1)');
+      txt(k+1+'',46,y+15.5,F(900,13),hi?'#141c36':'#9fb1d9');head(s,70,y+15,11);
+      txt(s.n,86,y+15.5,F(900,s.n.length>3?10.5:12),ink,'left');
+      const t=LUCK[k][0]+' '+LUCK[k][1];ctx.font=F(800,11.5);txt(t,136,y+15.5,F(800,ctx.measureText(t).width>188?10:11.5),ink,'left')});
+  }
+  ctx.globalAlpha=1;
+  if(!REEL&&MINE.length){const m=bs[MINE[0]],fam=MINE.slice(1).map(i=>bs[i]).sort((a,b)=>a.rank-b.rank),f=fam[0];
+    txt(`내 ${ZE[m.i]} ${m.n} ${m.rank}등! ${LUCK[m.rank-1][0]}`,W/2,108,F(900,22),'#ffd166','center',4);txt(LUCK[m.rank-1][1],W/2,138,F(800,14),'#fff','center',3);
+    if(f)txt(result(m,f),W/2,170,F(900,f.n.length+m.n.length>8?12:13),'#bfe0ff','center',3)}
+}
+// 나 vs 가족 1등 한 줄 (공유 문장에도 씀)
+const result=(m,f)=>f.i===m.i?'같은 띠, 크리스마스 행운 한 팀! 🎄':m.rank<f.rank?`가족 ${f.n} ${f.rank}등 → 이번 주 행운은 내 쪽! 🎄`:`가족 ${ZE[f.i]}${f.n} ${f.rank}등 → 행운은 ${f.n}한테 붙어 있자 🎄`;
+
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+let mine=[], day=window.DAY||ymd(new Date());
+
+/* ---------- 판 고르기: 날짜마다 후보 K판을 끝까지 미리 돌려 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const FDT=1/30, K=40;
+function simulate(sd,slow,hold=0){reset(sd);slowWin=slow;while(!(state==='done'&&doneT>=hold)&&vt<120)advance(FDT);
+  const win=EV.find(e=>e.type==='win'),go=EV.find(e=>e.type==='go');
+  if(win){const ranks=bs.map(s=>s.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~N이 아님')}
+  const leads=EV.filter(e=>e.type==='lead').length, f2=fins[1]?fins[1].fin-fins[0].fin:9;
+  // 막판 역전: 마지막 15% 구간에서 선두가 구름에 걸리고, 그 선두가 1등을 못 함
+  const lc=EV.find(e=>e.type==='cloud'&&win&&e.t>win.t-4&&EV.filter(x=>x.type==='lead'&&x.t<e.t).pop()?.i===e.i);
+  return {sd,dur:vt,ev:EV,winT:win?.t,simWin:winSim,play:win?win.t-go.t:99,leads,gap:f2,lateCloud:!!(lc&&lc.i!==winner.i),
+    winner:winner&&winner.i,order:[...bs].sort((a,b)=>a.rank-b.rank).map(s=>s.i),big:BIG.map(i=>+bs[i].led),clouds:EV.filter(e=>e.type==='cloud').length};}
+function pickSeed(d){
+  let best=null;
+  for(let k=0;k<K;k++){
+    const r=simulate(hash(d+'|balloon|'+k),null); if(!r.winT) continue;
+    // 레이스 약 18초 · 선두 4번 이상 · 막판 선두 구름 역전 · 1·2등 0.15초 안 · 양띠 한때 선두지만 1등 아님
+    const score=Math.abs(r.play-18)/2+Math.max(0,4-r.leads)*.7+(r.lateCloud?0:2.5)+(r.gap<.15?0:r.gap<.4?1:2.5)+r.big.reduce((a,l)=>a+(1-l),0)+(BIG.includes(r.winner)?3:0);
+    if(!best||score<best.score) best={...r,score};
+  }
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='count')tone(660,.08,.15);if(e.type==='go')tone(1320,.1,.35);if(e.type==='boost')tone(300,.05,.25,'sawtooth',600);
+  if(e.type==='cloud')tone(500,.07,.3,'sine',180);if(e.type==='final')tone(110,.12,.4,'sawtooth',90);
+  if(e.type==='win')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const seeds={}; // 날짜 → 고른 판 (한 번만 계산)
+const board0=d=>seeds[d]??=pickSeed(d);
+let SENT=[];
+function start(){
+  if(!mine.length){$('err').textContent='내 띠를 먼저 골라 주세요';return}
+  for(const i of SENT)if(!mine.includes(i)&&mine.length<4)mine.push(i); paint(); // 받은 가족 띠는 내 띠 다음에 붙음
+  try{localStorage.setItem('zballoon-me',mine[0])}catch(e){}
+  reset(board0(day).sd,mine.slice());slowWin=null;heard=0;form.style.display='none';$('err').textContent='';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?z=2,3&d=20261221 (띠 번호, 쥐=0) → 같은 날짜 판, 받은 사람 화면엔 배너
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({z:MINE.join(','),d:day}), m=bs[MINE[0]];
+  const f=MINE.slice(1).map(i=>bs[i]).sort((a,b)=>a.rank-b.rank)[0];
+  const text=m&&state==='done'?`🎈 12띠 열기구 레이스: 내 ${ZE[m.i]}${m.n} ${LBL} ${m.rank}등! ${LUCK[m.rank-1][0]} ${LUCK[m.rank-1][1]}${f?'\n'+result(m,f):''}\n너는 무슨 띠야?`:`🎈 12띠 열기구 레이스: ${LBL} 1등 띠는?`;
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+function paint(){[...$('grid').children].forEach((b,i)=>{const k=mine.indexOf(i);b.className=k===0?'me':k>0?'fr':'';b.setAttribute('aria-pressed',k>=0);b.querySelector('small').textContent=k===0?'나':k>0?'가족':''})}
+function toggle(i){const k=mine.indexOf(i);if(k>=0)mine.splice(k,1);else if(mine.length<4)mine.push(i);else{$('err').textContent='가족·친구는 3명까지예요';return}$('err').textContent='';paint()}
+const year=v=>{v=String(v).trim();const n=+v;return /^\d{4}$/.test(v)&&n>=1900&&n<=2030?n:null};
+if(!REEL){
+  DEF.forEach((n,i)=>{const b=document.createElement('button');b.type='button';b.innerHTML=`<b>${ZE[i]}</b>${n}<small></small>`;b.onclick=()=>toggle(i);$('grid').appendChild(b)});
+  $('yr').addEventListener('input',e=>{const y=year(e.target.value);if(y){const i=(y-4)%12;if(!mine.includes(i))toggle(i);e.target.value='';e.target.placeholder=`${y}년생 → ${DEF[i]} ✓`}});
+  $('yr').addEventListener('keydown',e=>{if(e.key==='Enter')start()});
+  const q=new URLSearchParams(location.search), sent=[...new Set((q.get('z')||'').split(',').filter(v=>/^\d{1,2}$/.test(v)).map(Number).filter(i=>i<N))].slice(0,4);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent.length){$('banner').textContent=`가족이 ${LBL}을 비교했대요! 너는 무슨 띠?`;$('banner').hidden=false}
+  SENT=sent;
+  try{const v=localStorage.getItem('zballoon-me');if(v!==null&&DEF[+v])mine=[+v]}catch(e){}
+  paint();
+  $('go').onclick=start;
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());$('banner').hidden=true;$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day),[]); state='idle'; // 입력 화면 뒤에는 마을 위 열기구만
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(form.style.display==='none')advance(dt);else{vt+=dt}sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const t0=performance.now(), best=pickSeed(day), pickMs=performance.now()-t0;
+  const sw=[best.simWin-1.3,best.simWin+.15], r=simulate(best.sd,sw,HOLD_S);
+  console.assert(r.order.join()===best.order.join(),'슬로모션을 넣었더니 순위가 다름');
+  window.PICK={day,sd:best.sd,win:DEF[best.winner],play:+best.play.toFixed(1),leads:best.leads,gap:+best.gap.toFixed(3),lateCloud:best.lateCloud,big:best.big,clouds:best.clouds,score:+best.score.toFixed(2),pickMs:Math.round(pickMs)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev;
+  window.NAMES=DEF; window.HOLD=HOLD_S; window.ORDER=r.order.map(i=>DEF[i]);
+  reset(best.sd); slowWin=sw;
+  let shown=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
