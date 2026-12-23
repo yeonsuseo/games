@@ -84,8 +84,8 @@ const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(
 const avgH=()=>ks.reduce((a,s)=>a+s.h,0)/ks.length;
 const sy=h=>YB+(h-cam.b)*cam.k; // 떨어진 거리 → 화면 y (선두가 아래)
 function camTarget(){
-  // 다 같이 보이게: 선두 = YB, 뒤에서 셋째 = YT. 소원 별 앞(D-300)부터는 소원 별까지 한 화면에
-  const hs=ks.map(s=>s.h).sort((a,b)=>a-b), top=hs[N-1], fin=top>D-300, lead=fin?D:top;
+  // 다 같이 보이게: 선두 = YB, 뒤에서 셋째 = YT. 소원 별 앞(D-170)부터는 소원 별까지 한 화면에
+  const hs=ks.map(s=>s.h).sort((a,b)=>a-b), top=hs[N-1], fin=top>D-170, lead=fin?D:top;
   const k=Math.min(2,(fin?YF-YT:WIN)/Math.max(1,lead-hs[2]));
   return {k,b:fin?D+(YB-YF)/k:lead};
 }
@@ -246,7 +246,7 @@ function draw(){
   for(const [s,x,y,sc] of list){const me=MINE[s.i];ctx.globalAlpha=s.cl>CL_S-.5?.4:1;head(x,y,sc,s.i,s.n,{gold:s.i===lead,me});ctx.globalAlpha=1;
     if(me){ctx.font=F(900,8);const w=ctx.measureText(me).width+10;pill(x-w/2,y+16,w,12,'#fff');txt(me,x,y+22.5,F(900,8),'#141c36')}}
   // 구름에 쏙: 별똥별을 덮는 진한 구름 (별은 빠져나가고 구름은 뒤로 흘러감)
-  for(const e of EV)if(e.type==='cloud'&&vt-e.t<3)puff(ks[e.i].x,Math.max(sy(e.h),e.last||vt-e.t<.6?YT-16:-99)-2,62,Math.min(1,(vt-e.t)*8)*.9*clamp((3-(vt-e.t)),0,1),'#eef3ff');
+  for(const e of EV)if(e.type==='cloud'&&vt-e.t<3)puff(ks[e.i].x,Math.max(sy(e.h),vt-e.t<.6?YT-16:-99)-2,62,Math.min(1,(vt-e.t)*8)*.9*clamp((3-(vt-e.t)),0,1),'#eef3ff');
   if(state!=='done')board();
   if(!REEL){txt('🌠 성씨 별똥별 레이스',W/2,40,F(900,20),'#fff','center',4);
     txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 뽑은 ${LBL} 순위`,W/2,68,F(700,12),'#fff','center',3);
@@ -257,7 +257,7 @@ function draw(){
 }
 function drawDone(){
   const e=1-Math.pow(1-Math.min(1,doneT/.5),3), od=[...ks].sort((a,b)=>a.rank-b.rank);
-  ctx.fillStyle=`rgba(8,14,36,${.9*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
+  ctx.fillStyle=`rgba(8,14,36,${.96*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
   const pg=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
   if(pg<1){ // 시상대 1~3등
     ctx.globalAlpha=e*(1-pg); const PX=W/2;
@@ -272,7 +272,7 @@ function drawDone(){
     for(let k=0;k<N;k++){const s=od[k],y=TOP+5+k*17.4,me=MINE[s.i],hi=me||k===0||k===N-1,ink=hi?'#141c36':'#fff';
       pill(34,y,292,16,me?'#fff':hi?'#ffd166':k%2?'rgba(255,255,255,.07)':'rgba(255,255,255,.14)');
       txt(k+1+'',52,y+8.6,F(900,11.5),hi?'#141c36':'#9fb1d9');ctx.fillStyle=COLS[s.i];ctx.fillRect(68,y+3,8,10);
-      txt(s.n+'씨',84,y+8.6,F(900,13),ink,'left');emo(LUCK[k][0],130,y+8,11);txt(LUCK[k][1],144,y+8.6,F(800,12),ink,'left')}
+      txt(s.n+'씨',84,y+8.6,F(900,s.n.length>1?10.5:13),ink,'left');emo(LUCK[k][0],130,y+8,11);txt(LUCK[k][1],144,y+8.6,F(800,12),ink,'left')}
   }
   ctx.globalAlpha=1;
   if(!REEL){const m=Object.keys(MINE).map(i=>ks[i]);result(m).forEach((l,k)=>txt(l,W/2,104+k*30,F(900,k?15:19),k?'#fff':'#ffd166','center',4))}
