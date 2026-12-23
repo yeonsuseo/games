@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>성씨 별똥별 레이스 · 2027 소원, 제일 먼저 이뤄지는 성씨는?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+/* 9:16 한 화면(릴스 비율) + 아래 버튼 줄. 24성씨 별똥별이 눈 마을로, 트리 꼭대기 '소원 별'에 먼저 닿은 순서 = 2027 소원 이뤄지는 순서 */
+:root{--bg:#0b1430;--panel:#16244d;--line:#2c3f78;--ink:#f3f7ff;--muted:#9fb1d9;--gold:#ffd166;--accent:#ff5d73;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);color:#2a0710;border-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;text-align:center;
+  background:rgba(8,14,36,.93);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;font-weight:900}
+.form p{margin:0;color:#cfe0ff;font-size:13px;font-weight:700;line-height:1.5}
+.form .err{color:var(--accent);font-size:13px;font-weight:900;min-height:16px}
+.row{display:flex;gap:10px;justify-content:center}
+.row label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:900;color:#cfe0ff}
+.form input{width:52px;height:52px;box-sizing:border-box;text-align:center;font:inherit;font-weight:900;font-size:22px;border-radius:14px;border:2px solid var(--line);background:#0e1a3d;color:#fff}
+.row.big input{width:72px;height:72px;font-size:32px;border-color:var(--gold)}
+.form .note{color:var(--muted);font-size:12px;line-height:1.5}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:6px 12px;border-radius:10px}
+</style>
+<div class="wrap" id="wrap">
+<canvas id="c" aria-label="성씨 별똥별 레이스 화면. 성씨가 쓰인 별똥별 24개가 밤하늘에서 떨어져요. 소원 별에 먼저 닿은 순서가 2027 소원이 이뤄지는 순서예요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🌠 성씨 별똥별 레이스</h1>
+  <p>24성씨 별똥별이 동시에 출발!<br>'소원 별'에 먼저 닿은 순서 = <b>2027 소원 이뤄지는 순서</b></p>
+  <div class="row big"><label>아빠 성<input id="m0" maxlength="3" placeholder="김" autocomplete="off"></label><label>엄마 성<input id="m1" maxlength="3" placeholder="박" autocomplete="off"></label></div>
+  <div class="row"><label>내 성<input id="m2" maxlength="3" autocomplete="off"></label><label>친구 성<input id="m3" maxlength="3" autocomplete="off"></label><label>친구 성<input id="m4" maxlength="3" autocomplete="off"></label></div>
+  <div class="err" id="err" role="alert"></div>
+  <div class="note">내 성이 아빠 성과 같으면 비워도 돼요 · 목록에 없는 성씨도 OK<br>같은 날엔 누구나 같은 판</div>
+  <button class="primary" id="go">소원 빌기 🌠</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button class="primary" id="again">성씨 바꾸기</button>
+  <button id="share">결과 공유</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// REEL 모드(릴스 촬영용, star.js가 window.REEL·window.DAY를 넣음): 전부 자동, frame(t)로 1/30초씩 앞으로만 진행.
+// 떨어진 거리 h만 계산한다(물리 없음, 1/120초 고정 스텝). 판은 날짜로만 정해진다(pickSeed) → 같은 날이면 웹·릴스·공유 링크 모두 같은 순위.
+// 옆 위치 x·카메라는 그림용이라 순위에 영향 없음.
+const REEL=!!window.REEL;
+const W=360, VH=640, S=3, DT=1/120, TOP=210;
+const XL=44, XR=316, YT=282, YB=532, YF=500, WIN=YB-YT, D=2400, V0=140; // 선두가 화면 아래쪽(YB), 결승 때 소원 별은 YF
+const FONT=REEL?'P':'"Gothic A1"', EMO='"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+const DEF=['김','이','박','최','정','강','조','윤','장','임','한','오','유','소','차','류','손','연','전','민','황','선','여','문'], N=DEF.length;
+// 유·류, 연·전, 선·전처럼 비슷한 글자는 확실히 다른 색 (성씨 눈썰매 2탄과 같은 색)
+const COLS=['#ff595e','#ff924c','#ffca3a','#8ac926','#2ec4b6','#1982c4','#6a4c93','#f15bb5','#00bbf9','#9b5de5','#fb5607','#3a86ff',
+  '#d62828','#f77f00','#b8b000','#2b9348','#0096c7','#ff8fab','#003f88','#7209b7','#c9a227','#00a896','#9c6644','#495057'];
+const LBL='2027 소원';
+// 순위별 소원 한마디 (1등 → 꼴찌), 14자 안쪽. 꼴찌까지 좋은 말
+const LUCK=[['🏆','제일 먼저 도착, 2027 대박'],['🍀','빌자마자 반쯤 이뤄짐'],['💰','통장 소원부터 이뤄짐'],['💌','설레는 소원 청신호'],
+ ['✈️','여행 소원 탑승 완료'],['🎓','합격 소원 도장 쾅'],['🏠','내 집 소원 한 걸음 더'],['💪','건강 소원 이상 무'],
+ ['💼','일자리 소원 연락 옴'],['👪','가족 소원 다 같이 이룸'],['🎁','갖고 싶던 것 손에 들어옴'],['🛌','늦잠 소원 바로 승인'],
+ ['🍗','맛집 소원 줄 안 섬'],['📈','월급 소원 결재 완료'],['🤝','새 인연 소원 곧 만남'],['🎤','덕질 소원 티켓팅 성공'],
+ ['🌸','봄에 소원 활짝 핌'],['😌','마음 편한 소원 이룸'],['🌊','여름휴가 소원 예약됨'],['🐱','귀여운 소원 몽땅 이룸'],
+ ['🍁','가을에 소원 풍년'],['🎯','소원 하나 제대로 명중'],['🎄','소원 두 개 빌어도 됨'],['🌠','오래 빛나서 소원 제일 큼']];
+console.assert(LUCK.length===N&&COLS.length===N,'성씨 수와 운세·색 수가 안 맞음');
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+cv.width=W*S; cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight;const h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit); fit();
+
+let seed=1; const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+let vseed=7; const vr=()=>(vseed=(vseed*16807)%2147483647)/2147483647; // 그림용 난수(물리 난수와 분리)
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+let ks, NM, MINE, simT, vt, state, EV, winner, winSim, fins, leader, finalOn, doneT, countT, ts, slowWin, parts, goT, cam, nextGust, CLD, stars, puffs, coff;
+const ev=(type,extra={})=>{if(state==='done')return;EV.push({type,t:+vt.toFixed(3),...extra})};
+const avgH=()=>ks.reduce((a,s)=>a+s.h,0)/ks.length;
+const sy=h=>YB+(h-cam.b)*cam.k; // 떨어진 거리 → 화면 y (선두가 아래)
+function camTarget(){
+  // 다 같이 보이게: 선두 = YB, 뒤에서 셋째 = YT. 소원 별 앞(D-300)부터는 소원 별까지 한 화면에
+  const hs=ks.map(s=>s.h).sort((a,b)=>a-b), top=hs[N-1], fin=top>D-300, lead=fin?D:top;
+  const k=Math.min(2,(fin?YF-YT:WIN)/Math.max(1,lead-hs[2]));
+  return {k,b:fin?D+(YB-YF)/k:lead};
+}
+function reset(sd,names=DEF,mine={}){
+  seed=sd; vseed=sd%2147483646+1; NM=names; MINE=mine;
+  // 출발: 4줄 × 6개, 자리는 시드로 섞음 (첫 화면에 24개 글자가 다 보이게)
+  const pos=[...Array(N).keys()];for(let k=N-1;k>0;k--){const j=Math.floor(rnd()*(k+1));[pos[k],pos[j]]=[pos[j],pos[k]]}
+  ks=names.map((n,i)=>{const p=pos[i],r=Math.floor(p/6),c=p%6,x0=54+c*46+(r%2)*22;
+    return {i,n,x0,x:x0,h:r*32+rnd()*10,v:0,fin:0,rank:0,ry:i,p1:rnd()*7,p2:rnd()*7,f1:.45+rnd()*.5,f2:1.1+rnd()*.8,sk:(rnd()-.5)*.07,gust:0,cl:0,orn:0}});
+  nextGust=1.8+rnd()*1.2;
+  // 구름에 쏙: 앞쪽 8개 중 하나씩 두 번 + 소원 별 앞에서 선두(70%)
+  CLD=[{at:.2+rnd()*.15},{at:.48+rnd()*.17}];if(rnd()<.7)CLD.push({at:.86+rnd()*.03,last:1});
+  simT=0; vt=0; state=REEL?'title':'count'; EV=[]; winner=null; winSim=0; fins=[]; leader=-1; finalOn=false; doneT=0; countT=0; ts=1; goT=0;
+  parts=[]; coff=0; {const c=camTarget();cam={k:c.k,off:c.b-avgH(),b:c.b}}
+  stars=Array.from({length:110},()=>({x:vr()*(W+60),y:vr()*VH,r:.4+vr()*1.1,d:.15+vr()*.75,p:vr()*7}));
+  puffs=Array.from({length:7},(_,k)=>({x:20+vr()*320,h:260+k*300+vr()*120,w:44+vr()*36,a:.16+vr()*.12})); // 지나가는 옅은 구름
+}
+function burst(x,y,c,n,sp){for(let i=0;i<n;i++){const a=vr()*Math.PI*2,v=sp*(.3+vr()*.8);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life:0,max:.5+vr()*.7,r:1.2+vr()*1.8})}}
+const order=()=>[...ks].sort((a,b)=>(a.fin||1e9)-(b.fin||1e9)||b.h-a.h);
+function rankAll(){order().forEach((s,k)=>s.rank=k+1)}
+const CL_S=1.1, GUST_S=1.3; // 구름: 0.5초 거의 멈춤 + 0.6초 다시 속도
+function step(){
+  simT+=DT;
+  const live=ks.filter(s=>!s.fin), top=live.length?Math.max(...live.map(s=>s.h)):D;
+  // 유성우: 비슷한 위치의 2~3개가 꼬리를 두 배로 늘이며 질주
+  if(simT>=nextGust&&top<D-200){nextGust=simT+2.4+rnd()*1.6;
+    const od=order().filter(s=>!s.fin&&s.cl<=0),st=1+Math.floor(rnd()*Math.max(1,od.length-7)),n=2+(rnd()<.5?1:0),is=od.slice(st,st+n).map(s=>s.i);
+    is.forEach(i=>ks[i].gust=GUST_S);ev('gust',{is})}
+  for(const g of CLD)if(!g.done&&!winner&&top>=g.at*D){g.done=1;
+    const od=order().filter(s=>!s.fin&&s.cl<=0),s=od[g.last?0:Math.floor(rnd()*8)];s.cl=CL_S;s.gust=0;ev('cloud',{i:s.i,last:g.last||0,h:s.h+14})}
+  for(const s of ks){
+    if(s.fin)continue;
+    let T=V0*(1+s.sk+.08*Math.sin(simT*s.f1+s.p1)+.05*Math.sin(simT*s.f2+s.p2))+Math.min(top-s.h,260)*.07+Math.max(0,top-s.h-140)*.1; // 뒤처지면 따라잡기
+    if(s.gust>0){T+=V0*.55*s.gust/GUST_S;s.gust-=DT}
+    if(s.cl>0){s.cl-=DT;s.v+=((s.cl>CL_S-.5?8:T)-s.v)*(s.cl>CL_S-.5?14:3)*DT}
+    else s.v+=(T-s.v)*1.5*DT;
+    s.h+=s.v*DT;
+    if(s.h>=D){s.fin=simT;s.h=D;fins.push(s);ev('finish',{i:s.i,k:fins.length});
+      if(fins.length===1){winner=s;winSim=simT;ev('win',{i:s.i})}}
+  }
+  if(!winner&&simT>.8){
+    let lead=null; for(const s of ks)if(!s.fin&&(!lead||s.h>lead.h))lead=s;
+    if(lead.i!==leader){leader=lead.i;ev('lead',{i:lead.i})}
+    if(!finalOn&&lead.h>=D*.85){finalOn=true;ev('final',{i:lead.i})}
+  }
+}
+
+// 비디오 한 프레임(릴스) 또는 화면 한 프레임(게임)만큼 진행
+const TITLE_S=1.2, COUNT_S=1.6, PODIUM_S=3, HOLD_S=PODIUM_S+4.8;
+function advance(dt){
+  if(state==='title'&&vt>=TITLE_S){state='count';countT=0}
+  if(state==='count'){const k=Math.floor(countT/(COUNT_S/3));if(k>=3){state='play';goT=vt;ev('go')}else if(EV.filter(e=>e.type==='count').length<=k)ev('count');countT+=dt}
+  if(state==='play'){
+    ts=slowWin&&simT>=slowWin[0]&&simT<=slowWin[1]?.5:1;
+    const n=Math.round(dt*ts/DT); for(let i=0;i<n;i++) step();
+    if(winner&&((fins.length>=3&&simT-winSim>1.2)||simT-winSim>4)){rankAll();ev('done');state='done';doneT=0}
+  }
+  if(state==='done') doneT+=dt;
+  // 그림용: 카메라·옆 위치·별 (순위와 무관). 평균 위치를 그대로 따라가고 바뀌는 차이만 부드럽게
+  const ct=camTarget(),a=Math.min(1,dt*3),ob=cam.b,ref=avgH();cam.k+=(ct.k-cam.k)*a;cam.off+=(ct.b-ref-cam.off)*a;cam.b=ref+cam.off;coff+=Math.max(0,cam.b-ob)*1.6;
+  for(const s of ks){s.x+=(s.x0-s.x)*Math.min(1,dt*.8);if(s.fin)s.orn=Math.min(1,s.orn+dt*1.6)}
+  for(let p=0;p<N;p++)for(let q=p+1;q<N;q++){const A=ks[p],B=ks[q];if(A.fin||B.fin)continue;
+    const dy=hy(A)-hy(B),dx=A.x-B.x;if(Math.abs(dy)>=27||Math.abs(dx)>=28)continue;
+    const push=(28-Math.abs(dx))*(dx<0?-1:dx>0?1:(p%2?1:-1))*Math.min(1,dt*12);A.x+=push*.5;B.x-=push*.5}
+  for(const s of ks)s.x=clamp(s.x,XL,XR);
+  order().forEach((s,k)=>s.ry+=(k-s.ry)*Math.min(1,dt*7));
+  for(const p of parts){p.life+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.95;p.vy*=.95}
+  parts=parts.filter(p=>p.life<p.max);
+  for(const s of ks)if(s.gust>0&&vr()<dt*30)parts.push({x:s.x+vr()*30,y:hy(s)-vr()*60,vx:25,vy:-60,c:'#ffe9a8',life:0,max:.5,r:1.4});
+  for(const e of EV.slice(-4))if((e.type==='win'||e.type==='finish')&&!e.drawn){e.drawn=1;burst(e.type==='win'?W/2:ks[e.i].x,sy(D),e.type==='win'?'#ffd166':COLS[e.i],e.type==='win'?70:14,e.type==='win'?230:80)}
+  vt+=dt;
+}
+
+/* ---------- 그림 ---------- */
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,align='center',stroke=0,sc='rgba(8,14,36,.92)'){ctx.font=font;ctx.textAlign=align;ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function pill(x,y,w,h,c){ctx.beginPath();ctx.roundRect(x,y,w,h,h/2);ctx.fillStyle=c;ctx.fill()}
+function circ(x,y,r,c){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=c;ctx.fill()}
+function emo(e,x,y,size){ctx.font=`${size}px ${EMO}`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(e,x,y+size*.06)}
+const mix=(a,b,t)=>{const p=c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16)),A=p(a),B=p(b);return `rgb(${A.map((v,k)=>Math.round(v+(B[k]-v)*t)).join(',')})`};
+const hy=s=>Math.max(sy(s.h),YT-16); // 많이 처지면 위쪽 끝에 붙여 그림
+const LITE=COLS.map(c=>mix(c,'#ffffff',.35));
+function star5(x,y,r,c){ctx.beginPath();for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,q=k%2?r*.46:r;ctx.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}ctx.closePath();ctx.fillStyle=c;ctx.fill()}
+function glow(x,y,r,c,a){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,c);g.addColorStop(1,'rgba(0,0,0,0)');ctx.save();ctx.globalAlpha*=a;ctx.globalCompositeOperation='lighter';ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);ctx.restore()}
+// 꼬리: 오른쪽 위로 길게 (별똥별은 왼쪽 아래로 떨어짐)
+function tail(x,y,len,w,c,a){
+  const ex=x+len*.42,ey=y-len*.9,g=ctx.createLinearGradient(x,y,ex,ey);g.addColorStop(0,c);g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.save();ctx.globalAlpha*=a;ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x-w*.9,y-w*.42);ctx.lineTo(ex,ey);ctx.lineTo(x+w*.9,y+w*.42);ctx.fill();
+  ctx.globalAlpha*=.8;ctx.strokeStyle=g;ctx.lineWidth=w*.22;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+len*.32,y-len*.68);ctx.stroke();ctx.restore();
+}
+// 별똥별 머리: 빛 + 흰 원 + 성씨 한 글자. 시상대에서도 같은 모양
+function head(x,y,sc,i,name,o={}){
+  ctx.save();ctx.translate(x,y);ctx.scale(sc,sc);
+  glow(0,0,25,LITE[i],.75);
+  circ(0,0,13,o.gold?'#ffd166':COLS[i]);circ(0,0,10.6,'#fff');
+  if(o.gold||o.me){ctx.strokeStyle=o.gold?'#ffd166':'#fff';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(0,0,15.4,0,7);ctx.stroke()}
+  txt(name,0,.8,F(900,name.length>1?9:14.5),'#1b2540');
+  ctx.restore();
+}
+function sky(){
+  const p=clamp(cam.b/D,0,1),g=ctx.createLinearGradient(0,0,0,VH);
+  g.addColorStop(0,'#050a20');g.addColorStop(.55,'#0d1b48');g.addColorStop(1,mix('#1b2f6e','#3a4590',p));
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,VH);
+  // 은하수
+  ctx.save();ctx.translate(W/2,VH/2);ctx.rotate(.44);const m=ctx.createLinearGradient(-90,0,90,0);m.addColorStop(0,'rgba(120,140,255,0)');m.addColorStop(.5,'rgba(150,160,255,.13)');m.addColorStop(1,'rgba(120,140,255,0)');ctx.fillStyle=m;ctx.fillRect(-90,-500,180,1000);ctx.restore();
+  // 뒤로 스쳐 가는 별 (가까운 별일수록 빠르고 길게)
+  for(const s of stars){const q=coff*s.d,y=((s.y-q)%VH+VH)%VH,x=((s.x+q*.46)%(W+60)+W+60)%(W+60)-30,l=state==='play'?s.d*s.d*16:0;
+    ctx.globalAlpha=.45+.4*Math.sin(vt*3+s.p);
+    if(l>3){ctx.strokeStyle='#cfdcff';ctx.lineWidth=s.r;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+l*.42,y-l*.9);ctx.stroke()}else circ(x,y,s.r,'#fff')}
+  ctx.globalAlpha=1;
+  // 달: 천천히 뒤로
+  const mx=292,my=130-p*90;glow(mx,my,60,'#fff3c4',.35);ctx.fillStyle='#fff3c4';ctx.beginPath();ctx.arc(mx,my,18,-2.1,1.6);ctx.quadraticCurveTo(mx+13,my-1,mx+18*Math.cos(-2.1),my+18*Math.sin(-2.1));ctx.fill();
+}
+function puff(x,y,w,a,c='#dfe8ff'){ctx.save();ctx.globalAlpha*=a;ctx.fillStyle=c;ctx.beginPath();for(const [dx,dy,r] of [[0,0,.34],[.3,.04,.25],[-.3,.05,.25],[.14,-.14,.25],[-.14,-.12,.22]]){ctx.moveTo(x+dx*w+r*w,y+dy*w);ctx.arc(x+dx*w,y+dy*w,r*w,0,7)}ctx.fill();ctx.restore()}
+// 눈 마을 + 소원 트리(꼭대기 = 소원 별). 멀 때는 화면 아래에 작게, 소원 별 앞부터 실제 위치로 올라옴
+const vill=()=>{const p=clamp((Math.max(...ks.map(s=>s.h))-D*.5)/(D*.36),0,1);return {y:Math.min(sy(D),578-p*4),sc:.5+.5*p*p}};
+function village(){
+  const {y,sc}=vill();ctx.save();ctx.translate(W/2,y);ctx.scale(sc,sc);
+  glow(0,70,230,'#ffcf7a',.28);
+  ctx.fillStyle='#c4d3ee';ctx.beginPath();ctx.ellipse(0,190,520,96,0,0,7);ctx.fill();
+  [[-300,46],[-236,56],[-172,44],[-112,54],[-62,40],[62,42],[114,56],[174,46],[236,54],[300,44]].forEach(([x,h],k)=>{const b=112+Math.abs(x)*.03,w=46;
+    ctx.fillStyle=['#3a2f55','#2d3a66','#4a3350'][k%3];ctx.fillRect(x-w/2,b-h,w,h);
+    ctx.fillStyle='#f4f8ff';ctx.beginPath();ctx.moveTo(x-w/2-6,b-h+3);ctx.lineTo(x,b-h-20);ctx.lineTo(x+w/2+6,b-h+3);ctx.fill();
+    ctx.fillStyle='#ffd77a';for(const dx of [-12,5])ctx.fillRect(x+dx,b-h+13,8,10)});
+  ctx.fillStyle='#eef4ff';ctx.beginPath();ctx.ellipse(0,206,560,98,0,0,7);ctx.fill();
+  ctx.fillStyle='#5b3a24';ctx.fillRect(-6,100,12,14);
+  [[8,46,24],[32,76,36],[58,106,48]].forEach(([a,b,w])=>{ctx.fillStyle='#1f7a4c';ctx.beginPath();ctx.moveTo(0,a);ctx.lineTo(w,b);ctx.lineTo(-w,b);ctx.fill();ctx.strokeStyle='#eaf4ff';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(-w,b);ctx.lineTo(w,b);ctx.stroke()});
+  for(let k=0;k<11;k++){const ly=34+k*6.4,lx=Math.sin(k*2.4)*(ly*.36);circ(lx,ly,2.4,['#ff5d73','#ffd166','#7fe0ff'][(k+Math.floor(vt*3))%3])}
+  const w=winner?Math.min(1,(simT-winSim)*1.6):0,r=20+3*Math.sin(vt*5)+w*10;
+  glow(0,0,70+w*110,'#ffd166',.8);star5(0,0,r,'#ffd166');star5(0,0,r*.55,'#fff6d6');
+  ctx.restore();
+}
+function goal(){ // 결승선: 소원 별 높이의 금빛 불빛 줄
+  const y=sy(D);if(y>572)return;ctx.save();ctx.globalAlpha=clamp((572-y)/40,0,1);
+  ctx.strokeStyle='rgba(255,209,102,.55)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();
+  for(let x=6;x<W;x+=16)circ(x,y,2.6,(Math.floor(x/16)+Math.floor(vt*5))%2?'#fff1c2':'#ffb703');
+  pill(214,y+9,74,19,'#ffd166');txt('소원 별',251,y+19,F(900,12),'#2a1a00');ctx.restore();
+}
+// 실시간 1~3등 + 소원 별까지 남은 % (자막 아래 가로 줄)
+function board(){
+  ctx.fillStyle='rgba(6,12,36,.72)';ctx.beginPath();ctx.roundRect(30,212,300,34,12);ctx.fill();
+  txt('실시간',54,229.5,F(900,10.5),'#ffd166');
+  order().slice(0,3).forEach((s,k)=>{const x=77+k*64;pill(x,217.5,60,23,['#ffd166','#dfe6f5','#e0a96d'][k]);txt(k+1+'',x+12,229.8,F(900,12),'#141c36');ctx.fillStyle=COLS[s.i];ctx.fillRect(x+20,224,6,11);txt(s.n+'씨',x+30,229.8,F(900,12.5),'#141c36','left')});
+  const left=winner?0:Math.max(0,Math.ceil((1-Math.max(...ks.map(s=>s.h))/D)*100));
+  txt('소원 별까지',298,221.5,F(800,8.5),'#cfe0ff');txt(left+'%',298,235,F(900,14),'#fff');
+}
+function draw(){
+  ctx.setTransform(S,0,0,S,0,0);
+  sky(); for(const c of puffs)puff(c.x,sy(c.h),c.w,c.a); village(); goal();
+  const lead=state==='play'&&!winner?leader:winner?winner.i:-1, v0=vill();
+  const at=s=>{ // 소원 별에 닿은 별똥별은 트리 장식이 됨
+    const x=s.x+Math.sin(vt*1.7+s.p1)*2.5,y=hy(s)+Math.sin(vt*2.3+s.p2)*2;if(!s.fin)return [x,y,1];
+    const k=fins.indexOf(s),u=s.orn*s.orn*(3-2*s.orn);return [x+(W/2+(k?(k%2?-1:1)*(20+(k>>1)*12):0)-x)*u,y+(v0.y+(k?48+(k>>1)*18:0)-y)*u,k?1-.3*u:1+.25*u]};
+  const list=[...ks].sort((a,b)=>!!MINE[a.i]-!!MINE[b.i]||(a.i===lead)-(b.i===lead)).filter(s=>fins.indexOf(s)<8).map(s=>[s,...at(s)]);
+  // 꼬리는 전부 글자 뒤에
+  for(const [s,x,y] of list){const g=s.gust>0?Math.min(1,s.gust/.5):0,c=s.cl>CL_S-.5?.15:1;tail(x,y,(26+78*Math.min(1.3,s.v/V0)+95*g)*c*(1-s.orn),10+3*g,g>.2?'#fff0b8':LITE[s.i],.8)}
+  for(const p of parts){ctx.globalAlpha=1-p.life/p.max;circ(p.x,p.y,p.r,p.c)}ctx.globalAlpha=1;
+  for(const [s,x,y,sc] of list){const me=MINE[s.i];ctx.globalAlpha=s.cl>CL_S-.5?.4:1;head(x,y,sc,s.i,s.n,{gold:s.i===lead,me});ctx.globalAlpha=1;
+    if(me){ctx.font=F(900,8);const w=ctx.measureText(me).width+10;pill(x-w/2,y+16,w,12,'#fff');txt(me,x,y+22.5,F(900,8),'#141c36')}}
+  // 구름에 쏙: 별똥별을 덮는 진한 구름 (별은 빠져나가고 구름은 뒤로 흘러감)
+  for(const e of EV)if(e.type==='cloud'&&vt-e.t<3)puff(ks[e.i].x,Math.max(sy(e.h),e.last||vt-e.t<.6?YT-16:-99)-2,62,Math.min(1,(vt-e.t)*8)*.9*clamp((3-(vt-e.t)),0,1),'#eef3ff');
+  if(state!=='done')board();
+  if(!REEL){txt('🌠 성씨 별똥별 레이스',W/2,40,F(900,20),'#fff','center',4);
+    txt(`${+day.slice(4,6)}/${+day.slice(6)} 오늘 뽑은 ${LBL} 순위`,W/2,68,F(700,12),'#fff','center',3);
+    if(state==='play'){Object.keys(MINE).slice(0,2).map(i=>ks[i]).forEach((s,k)=>txt(`${MINE[s.i]} ${s.n}씨 지금 ${Math.round(s.ry)+1}등`,W/2,118+k*30,F(900,18),'#ffd166','center',4))}}
+  if(state==='count'){const n=3-Math.floor(countT/(COUNT_S/3));txt(Math.max(1,n)+'',W/2,400,F(900,110),'#fff','center',8)}
+  if(!REEL&&state==='play'&&vt-goT<.6) txt('소원 빌어!',W/2,400,F(900,46),'#ffd166','center',8);
+  if(state==='done') drawDone();
+}
+function drawDone(){
+  const e=1-Math.pow(1-Math.min(1,doneT/.5),3), od=[...ks].sort((a,b)=>a.rank-b.rank);
+  ctx.fillStyle=`rgba(8,14,36,${.9*e})`;ctx.fillRect(0,TOP,W,VH-TOP);ctx.globalAlpha=e;
+  const pg=Math.min(1,Math.max(0,(doneT-PODIUM_S)/.4));
+  if(pg<1){ // 시상대 1~3등
+    ctx.globalAlpha=e*(1-pg); const PX=W/2;
+    txt(LBL+' 순위',PX,TOP+40,F(900,18),'#ffd166','center',3);
+    [[1,PX-80,110,.8],[0,PX,150,1.4],[2,PX+80,80,.3]].forEach(([k,x,h,d])=>{const s=od[k],y0=VH-120,pop=Math.min(1,Math.max(0,(doneT-d)/.3));
+      ctx.fillStyle=['#ffd166','#cfd8e8','#e0a96d'][k];ctx.fillRect(x-36,y0-h,72,h);txt(k+1+'등',x,y0-h+24,F(900,20),'#141c36');
+      if(pop>0){if(k===0){glow(x,y0-h-36,95,'#ffd166',.7*pop);for(let q=0;q<14;q++){const u=(doneT*.7+q*.37)%1;ctx.globalAlpha=e*(1-pg)*(1-u);star5(x+Math.cos(q*2.4)*u*105,y0-h-36+Math.sin(q*2.4)*u*80,3.4,'#ffe08a')}ctx.globalAlpha=e*(1-pg)}head(x,y0-h-34-10*(1-pop),1.9*(.6+.4*pop),s.i,s.n,{gold:k===0});if(pop>=1){txt(s.n+'씨',x,y0-h+50,F(900,15),'#141c36')}}});
+    txt('소원 별에 닿은 순서 = 소원 이뤄지는 순서',PX,VH-90,F(800,13),'#cfe0ff');
+  }
+  if(pg>0){ // 순위표 한 장 24줄: 등수 · 색 · 성씨 · 한마디
+    ctx.globalAlpha=e*pg;
+    for(let k=0;k<N;k++){const s=od[k],y=TOP+5+k*17.4,me=MINE[s.i],hi=me||k===0||k===N-1,ink=hi?'#141c36':'#fff';
+      pill(34,y,292,16,me?'#fff':hi?'#ffd166':k%2?'rgba(255,255,255,.07)':'rgba(255,255,255,.14)');
+      txt(k+1+'',52,y+8.6,F(900,11.5),hi?'#141c36':'#9fb1d9');ctx.fillStyle=COLS[s.i];ctx.fillRect(68,y+3,8,10);
+      txt(s.n+'씨',84,y+8.6,F(900,13),ink,'left');emo(LUCK[k][0],130,y+8,11);txt(LUCK[k][1],144,y+8.6,F(800,12),ink,'left')}
+  }
+  ctx.globalAlpha=1;
+  if(!REEL){const m=Object.keys(MINE).map(i=>ks[i]);result(m).forEach((l,k)=>txt(l,W/2,104+k*30,F(900,k?15:19),k?'#fff':'#ffd166','center',4))}
+}
+// 결과 문장: 아빠 성 vs 엄마 성
+function result(m){
+  const f=ks.find(s=>/아빠/.test(MINE[s.i]||'')),mo=ks.find(s=>/엄마/.test(MINE[s.i]||''));
+  if(f&&mo&&f!==mo){const w=f.rank<mo.rank?'아빠':'엄마';return [`아빠 ${f.n}씨 ${f.rank}등 vs 엄마 ${mo.n}씨 ${mo.rank}등`,`2027 우리 집 소원은 ${w} 쪽에서 먼저! 🌠`]}
+  const s=f||mo||m[0];if(!s)return [];
+  return [`우리 집 ${s.n}씨 ${s.rank}등! ${LUCK[s.rank-1][0]}`,LUCK[s.rank-1][1]];
+}
+
+const $=id=>document.getElementById(id), form=$('form');
+const ymd=d=>`${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
+const clean=v=>{v=(v||'').replace(/\s/g,'');if(v.length>1)v=v.replace(/씨$/,'');return v.replace(/[^가-힣A-Za-z]/g,'').slice(0,2)};
+let day=window.DAY||ymd(new Date());
+// 목록에 없는 성씨는 목록 성씨 하나의 자리를 빌려 난다(그 자리 성씨가 입력에 없을 때만). 순위 계산은 그대로라 다른 성씨 순위는 릴스와 같음
+function seat(list){
+  const names=DEF.slice(), idx={};
+  for(const n of list)if(DEF.includes(n))idx[n]=DEF.indexOf(n);
+  for(const n of list)if(!(n in idx)){let k=hash(n)%N;while(list.includes(DEF[k])||names[k]!==DEF[k])k=(k+1)%N;names[k]=n;idx[n]=k}
+  return {names,idx};
+}
+{const t=seat(['김','남궁','박','제갈']);console.assert(t.idx['김']===0&&t.idx['박']===2&&t.names[t.idx['남궁']]==='남궁'&&t.idx['남궁']!==t.idx['제갈'],'성씨 자리')}
+
+/* ---------- 판 고르기: 날짜마다 후보 K판을 끝까지 미리 돌려 가장 재밌는 판 (웹·릴스 같은 함수) ---------- */
+const FDT=1/30, K=40;
+function simulate(sd,slow,hold=0){reset(sd);slowWin=slow;while(!(state==='done'&&doneT>=hold)&&vt<120)advance(FDT);
+  const win=EV.find(e=>e.type==='win'),go=EV.find(e=>e.type==='go');
+  if(win){const ranks=ks.map(s=>s.rank).sort((a,b)=>a-b);console.assert(ranks.every((r,i)=>r===i+1),'순위가 1~N이 아님')}
+  const leads=EV.filter(e=>e.type==='lead').length, f2=fins[1]?fins[1].fin-fins[0].fin:9;
+  const fin=EV.find(e=>e.type==='final'), late=EV.filter(e=>e.type==='lead'&&fin&&e.t>fin.t).length;
+  const lc=EV.find(e=>e.type==='cloud'&&e.last), flip=!!(lc&&winner&&winner.i!==lc.i);
+  return {sd,dur:vt,ev:EV,winT:win?.t,simWin:winSim,play:win?win.t-go.t:99,leads,gap:f2,late,flip,clouds:EV.filter(e=>e.type==='cloud').length,winner:winner&&winner.i,order:[...ks].sort((a,b)=>a.rank-b.rank).map(s=>s.i)};}
+function pickSeed(d){
+  let best=null;
+  for(let k=0;k<K;k++){
+    const r=simulate(hash(d+'|star|'+k),null); if(!r.winT) continue;
+    // 레이스 약 18초 · 1등 4번 이상 바뀜 · 소원 별 앞에서 선두가 구름에 가려 역전 · 1·2등 0.15초 안(같은 순간은 제외) · 김·이·박 1등이면 작은 벌점
+    const score=Math.abs(r.play-18)/2+Math.max(0,4-r.leads)*.5+(r.flip?0:2)+(r.gap>.15?2:0)+(r.gap<.02?2:0)+(r.winner<3?.4:0);
+    if(!best||score<best.score) best={...r,score};
+  }
+  return best;
+}
+
+/* ---------- 게임 모드 ---------- */
+let ac=null, soundOn=true;
+function tone(f,v=.08,len=.15,type='triangle',f2=f){if(!soundOn||REEL)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f2,ac.currentTime+len);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+len);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+let heard=0;
+function sounds(){for(;heard<EV.length;heard++){const e=EV[heard];
+  if(e.type==='count')tone(660,.08,.15);if(e.type==='go')tone(880,.1,.4,'sine',1320);if(e.type==='gust')tone(300,.05,.5,'sine',900);
+  if(e.type==='cloud')tone(700,.06,.4,'sine',200);if(e.type==='final')[0,150,300].forEach(d=>setTimeout(()=>tone(1500,.06,.15),d));
+  if(e.type==='win')[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.1,.35),i*120))}}
+const seeds={}; // 날짜 → 고른 판 (한 번만 계산)
+const pick=d=>seeds[d]??=pickSeed(d);
+const ROLES=['아빠','엄마','나','친구','친구'];
+let inputs=[];
+function start(){
+  inputs=ROLES.map((_,k)=>clean($('m'+k).value));
+  if(!inputs[0]&&!inputs[1]){$('err').textContent='아빠 성이나 엄마 성을 먼저 써 주세요';$('m0').focus();return}
+  try{localStorage.setItem('star-me',inputs.join(','))}catch(e){}
+  const list=[...new Set(inputs.filter(Boolean))],{names,idx}=seat(list),mine={};
+  inputs.forEach((n,k)=>{if(!n)return;const i=idx[n],r=ROLES[k];if(!mine[i])mine[i]=r;else if(!mine[i].split('·').includes(r))mine[i]+='·'+r});
+  reset(pick(day).sd,names,mine);slowWin=null;heard=0;form.style.display='none';$('err').textContent='';tone(880,.08,.12);
+}
+// 결과 공유 링크 ?s=김,박&d=20261223 (아빠 성, 엄마 성) → 같은 날짜 판, 받은 사람 화면엔 "친구 성(문씨)은 소원 1등! 너네 성은?"
+function share(){
+  const url=location.href.split('?')[0]+'?'+new URLSearchParams({s:inputs.slice(0,2).join(','),d:day}), r=result(Object.keys(MINE).map(i=>ks[i]));
+  const text=r.length&&state==='done'?`🌠 성씨 별똥별 레이스 · ${LBL}\n${r.join('\n')}\n너네 집은 누가 먼저야?`:`🌠 성씨 별똥별 레이스: 2027 소원 제일 먼저 이뤄지는 성씨는?`;
+  (async()=>{try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){}})();
+}
+if(!REEL){
+  const q=new URLSearchParams(location.search), sent=(q.get('s')||'').split(',').map(clean);
+  if(/^\d{8}$/.test(q.get('d')||''))day=q.get('d');
+  if(sent[0]||sent[1]){const {idx}=seat([...new Set(sent.slice(0,2).filter(Boolean))]),od=pick(day).order,rk=n=>od.indexOf(idx[n])+1,[f,m]=sent;
+    const b=f&&m?(rk(f)<rk(m)?f:m):f||m;$('banner').textContent=`친구 성(${b}씨)은 소원 ${rk(b)}등! 너네 성은?`;$('banner').hidden=false}
+  try{(localStorage.getItem('star-me')||'').split(',').forEach((v,k)=>{if(k<5)$('m'+k).value=v})}catch(e){}
+  $('go').onclick=start;
+  $('again').onclick=()=>{form.style.display='flex';day=ymd(new Date());$('banner').hidden=true;$('share').textContent='결과 공유'};
+  $('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  cv.addEventListener('pointerdown',()=>{if(state==='done'&&doneT>PODIUM_S+1)share()});
+  reset(hash(day)); state='idle'; // 입력 화면 뒤에는 별똥별들만
+  let last=performance.now();
+  const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(form.style.display==='none')advance(dt);else{vt+=dt}sounds();draw();requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+
+/* ---------- 릴스 모드: 오늘 날짜 판 (웹과 같은 판) ---------- */
+if(REEL){
+  const t0=performance.now(), best=pickSeed(day), pickMs=performance.now()-t0;
+  const sw=[best.simWin-.8,best.simWin+.1], r=simulate(best.sd,sw,HOLD_S);
+  window.PICK={day,sd:best.sd,win:DEF[best.winner],play:+best.play.toFixed(1),leads:best.leads,late:best.late,gap:+best.gap.toFixed(3),flip:best.flip,clouds:best.clouds,score:+best.score.toFixed(2),pickMs:Math.round(pickMs)};
+  window.DUR=+r.dur.toFixed(3); window.EVENTS=r.ev;
+  window.NAMES=DEF; window.HOLD=HOLD_S; window.ORDER=[...ks].sort((a,b)=>a.rank-b.rank).map(s=>s.n);
+  reset(best.sd); slowWin=sw;
+  let shown=-1;
+  window.frame=t=>{const f=Math.round(t/FDT);while(shown<f){if(shown>=0)advance(FDT);shown++}draw()};
+  document.fonts.ready.then(()=>{frame(0);document.title='ready'});
+}
+</script>
