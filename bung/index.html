@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>슈크림 붕어빵은 어디? · 눈으로 따라가기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+:root{--bg:#1c1210;--panel:#35231d;--line:#6b4a3a;--ink:#fff8ee;--gold:#ffd84a;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  user-select:none;-webkit-user-select:none;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;justify-content:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.primary{background:var(--gold);color:#3a2200;border-color:transparent}
+button.bean{background:#7a2233;color:#fff;border-color:transparent}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center;
+  background:rgba(28,18,16,.86);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:22px;word-break:keep-all;font-weight:900}
+.form p{margin:0;font-size:14px;font-weight:700;line-height:1.65}
+.form .big{font-size:38px;font-weight:900;color:var(--gold);line-height:1.15}
+.form button{min-width:210px;padding:13px 18px;font-size:16px}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:8px 12px;border-radius:10px}
+</style>
+<div class="wrap">
+<canvas id="c" tabindex="0" aria-label="붕어빵 섞기 게임 화면. 섞기가 끝나면 붕어빵을 누르거나 숫자 키로 골라요"></canvas>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🐟 슈크림 붕어빵은 어디?</h1>
+  <p>속이 다른 붕어빵은 <b>딱 하나</b>!<br>섞이는 동안 끝까지 눈으로 따라가요</p>
+  <button class="primary" id="goC">나는 슈붕파 · 슈붕 찾기</button>
+  <button class="bean" id="goB">나는 팥붕파 · 팥붕 찾기</button>
+</div>
+<div class="form" id="result" role="status" hidden>
+  <p id="rTop"></p>
+  <div class="big" id="rName"></div>
+  <p id="rText"></p>
+  <button class="primary" id="share">친구는 몇 번 찾나 보내기</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button id="again">처음부터</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// 웹과 릴스가 같은 규칙(makeRound·posOf)을 쓴다. 섞는 동안 순간 이동·바꿔치기 없음: 화면 위치 = 정답 (아래 자체 검사)
+const REEL=!!window.REEL;
+const W=360,VH=640,S=3,CX=180,CY=340;
+const FONT=REEL?'P':'"Gothic A1"';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,k)=>a+(b-a)*k,ease=k=>k*k*(3-2*k);
+const mk=sd=>()=>{sd|=0;sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+
+/* ---------- 규칙 ---------- */
+// 자리(p)·크기(s)·바꿀 수 있는 짝(e: [a, b, 바깥으로 도는 폭, 안쪽으로 도는 폭])
+const LAY={
+  3:{s:1.24,p:[[180,262],[98,414],[262,414]],e:[[0,1,46,68],[0,2,46,68],[1,2,48,48]]},
+  4:{s:1.2,p:[[101,275],[259,275],[101,420],[259,420]],e:[[0,1,46,46],[2,3,46,46],[0,2,12,112],[1,3,12,112]]},
+  5:{s:1.08,p:[[93,250],[267,250],[180,340],[93,430],[267,430]],e:[[0,1,50,36],[3,4,56,30],[0,2,42,52],[1,2,42,52],[3,2,42,52],[4,2,42,52]]}};
+const LEVELS=[[3,3,.5],[3,5,.42],[4,6,.36],[5,8,.32]];
+const level=i=>LEVELS[i]||[5,9+(i-4),Math.max(.18,.28-(i-4)*.02)];
+const CLOSE=.3,MOVE=.9; // MOVE: 한 번 바꾸는 시간 중 움직이는 비율
+function makeRound(seed,[n,cnt,step],show=1.1){
+  const r=mk(seed),L=LAY[n],sp=Math.floor(r()*n),at=[...Array(n).keys()],swaps=[];let prev=-1;
+  for(let k=0;k<cnt;k++){
+    // 절반 이상과 마지막은 찾을 붕어빵이 낀 바꾸기. 같은 짝을 바로 되돌리지 않는다
+    const must=k===cnt-1||k%2===0||r()<.25,all=L.e.map((_,i)=>i).filter(i=>i!==prev);
+    let c=must?all.filter(i=>L.e[i][0]===at[sp]||L.e[i][1]===at[sp]):all;if(!c.length)c=all;
+    const i=c[Math.floor(r()*c.length)],[a,b]=L.e[i];prev=i;
+    swaps.push({e:i,A:at.indexOf(a),B:at.indexOf(b),flip:r()<.5});
+    at[swaps[k].A]=b;at[swaps[k].B]=a}
+  // hist[k][f] = k번 바꾼 뒤 붕어빵 f의 자리
+  const hist=[[...Array(n).keys()]];for(const w of swaps){const h=[...hist[hist.length-1]];[h[w.A],h[w.B]]=[h[w.B],h[w.A]];hist.push(h)}
+  return {n,sp,swaps,hist,step,show,t0:show+CLOSE,end:show+CLOSE+cnt*step,answer:at[sp]}}
+function posOf(R,f,t){
+  const L=LAY[R.n],u=(t-R.t0)/R.step,k=clamp(Math.floor(u),0,R.swaps.length);
+  if(u<0||k===R.swaps.length)return {x:L.p[R.hist[k][f]][0],y:L.p[R.hist[k][f]][1],m:0};
+  const w=R.swaps[k],p=L.p[R.hist[k][f]];if(f!==w.A&&f!==w.B)return {x:p[0],y:p[1],m:0};
+  const q=L.p[R.hist[k+1][f]],[a,b,out,inn]=L.e[w.e],P=L.p[a],Q=L.p[b],g=ease(clamp((u-k)/MOVE,0,1));
+  let nx=-(Q[1]-P[1]),ny=Q[0]-P[0],l=Math.hypot(nx,ny);nx/=l;ny/=l;
+  // 방향은 짝(P→Q)으로 한 번만 정한다. 붕어빵마다 따로 정하면 같은 쪽으로 돌아 겹친다
+  const mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2;let side=nx*(CX-mx)+ny*(CY-my)<0?-1:1; // side: 가운데 쪽
+  nx*=side;ny*=side;const h=(f===w.A)===w.flip?inn:-out,d=Math.sin(g*Math.PI)*h;
+  return {x:mix(p[0],q[0],g)+nx*d,y:mix(p[1],q[1],g)+ny*d,m:Math.sin(g*Math.PI)}}
+// 자체 검사: 화면에서 따라간 자리 = 정답, 끊김 없음, 찾을 것이 절반 이상 움직임, 바꾸는 둘이 포개지지 않음
+function selfTest(N){for(let s=1;s<=N;s++){const R=makeRound(s,level(s%8)),L=LAY[R.n];let o=posOf(R,R.sp,0);
+  for(let t=0;t<=R.end+.1;t+=1/240){const q=posOf(R,R.sp,t);if(Math.hypot(q.x-o.x,q.y-o.y)>14)return `끊김 ${s}`;o=q}
+  for(const [k,w] of R.swaps.entries())for(let g=0;g<1;g+=.05){const t=R.t0+(k+g)*R.step,A=posOf(R,w.A,t),B=posOf(R,w.B,t);if(Math.hypot((A.x-B.x)/(104*L.s),(A.y-B.y)/(66*L.s))<.7)return `포개짐 ${s} ${R.n}마리`}
+  const near=L.p.map((p,i)=>[Math.hypot(p[0]-o.x,p[1]-o.y),i]).sort((a,b)=>a[0]-b[0])[0];
+  if(near[0]>.01||near[1]!==R.answer)return `정답 다름 ${s}`;
+  if(new Set(R.hist[R.hist.length-1]).size!==R.n)return `자리 겹침 ${s}`;
+  const mv=R.swaps.filter(w=>w.A===R.sp||w.B===R.sp).length,z=R.swaps[R.swaps.length-1];if(mv*2<R.swaps.length||(z.A!==R.sp&&z.B!==R.sp))return `덜 움직임 ${s}`}
+  return 'ok'}
+
+/* ---------- 그림 ---------- */
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W*S;cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight,h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit);fit();
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,stroke=0,sc='rgba(40,18,8,.92)'){ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rr(x,y,w,h,r,c){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function ell(x,y,a,b,c,rot=0){ctx.beginPath();ctx.ellipse(x,y,Math.max(0,a),Math.max(0,b),rot,0,7);ctx.fillStyle=c;ctx.fill()}
+function line(c,w,...p){ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke()}
+
+// 붕어빵 겉모습: 크기 1에서 가로 약 100, 세로 약 68. 속과 상관없이 모두 이 그림 하나를 쓴다
+function bodyPath(){ctx.beginPath();ctx.moveTo(-49,3);ctx.bezierCurveTo(-46,-17,-28,-33,-6,-33);ctx.bezierCurveTo(10,-33,21,-24,29,-12);
+  ctx.quadraticCurveTo(38,-27,49,-27);ctx.quadraticCurveTo(53,-26,51,-19);ctx.quadraticCurveTo(44,-2,51,17);ctx.quadraticCurveTo(54,26,47,26);ctx.quadraticCurveTo(37,25,29,11);
+  ctx.bezierCurveTo(20,25,8,33,-8,32);ctx.bezierCurveTo(-28,32,-45,21,-49,3);ctx.closePath()}
+function skin(){
+  bodyPath();const g=ctx.createLinearGradient(0,-34,0,34);g.addColorStop(0,'#ffcf7a');g.addColorStop(.5,'#eea245');g.addColorStop(1,'#c4702a');ctx.fillStyle=g;ctx.fill();
+  ctx.save();ctx.clip();
+  ell(-14,-22,30,9,'rgba(255,240,190,.45)',-.2);
+  for(let c=0;c<4;c++)for(let r=0;r<5;r++){ctx.beginPath();ctx.arc(-15+c*12,-26+r*13+(c%2)*6.5,7.4,-1.25,1.25);ctx.strokeStyle='#ab5f1f';ctx.lineWidth=1.9;ctx.lineCap='round';ctx.stroke()}
+  for(const y of [-15,-5,6,16])line('#ab5f1f',1.9,36,y*.7,49,y);
+  ctx.beginPath();ctx.arc(-42,2,20,-1.05,1.05);ctx.strokeStyle='#9c5219';ctx.lineWidth=2.4;ctx.stroke();
+  ctx.restore();
+  bodyPath();ctx.strokeStyle='#8a4513';ctx.lineWidth=2.6;ctx.lineJoin='round';ctx.stroke();
+  ell(-34,-7,5,5,'#fff0cc');ell(-34.6,-7,2.9,2.9,'#4a240c');line('#8a4513',2.2,-47,8,-40,9)}
+const FILL={cream:['#ffdc1e','#fff6a8','#f2b705'],bean:['#5c1022','#96354a','#3a0813']};
+function filling(kind,rx,ry){const c=FILL[kind];ell(0,0,rx,ry,c[0]);ctx.save();ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,7);ctx.clip();
+  if(kind==='bean')for(let i=0;i<13;i++){const r=mk(i*17+3),x=(r()*2-1)*rx*.9,y=(r()*2-1)*ry*.85;ell(x,y,5.2,3.8,c[i%3?1:2],r()*3);ell(x-1.3,y-1.2,1.5,1,'rgba(255,210,210,.45)')}
+  else{ell(-rx*.25,-ry*.4,rx*.5,ry*.26,c[1],-.15);ell(rx*.4,ry*.35,rx*.34,ry*.2,c[2],.3)}ctx.restore()}
+// o: 배 벌어짐 0~1, k: 반으로 갈라짐 0~1
+function fish(x,y,s,kind,o,k,m,now){
+  ctx.save();ctx.translate(x+m*5,y+8+m*13);ctx.scale(s,s);ctx.globalAlpha=.42-m*.14;ell(0,20,46,17,'#000');ctx.restore();
+  ctx.save();ctx.translate(x,y-m*3);ctx.scale(s*(1+m*.05),s*(1+m*.05));
+  if(k>0){
+    const g=17*k,c=FILL[kind];
+    if(kind==='cream'){const rg=ctx.createRadialGradient(0,0,8,0,0,95);rg.addColorStop(0,`rgba(255,226,60,${.7*k})`);rg.addColorStop(1,'rgba(255,200,40,0)');ctx.fillStyle=rg;ctx.fillRect(-100,-100,200,200)}
+    // 늘어나는 속
+    rr(-g-10,-19,(g+10)*2,38,15,c[0]);for(let i=0;i<3;i++)rr(-g+2+i*g*.72,8,7,16+(i%2?13:5)*k+Math.sin(now*4+i)*1.5,3.5,c[0]);
+    if(kind==='cream')rr(-g-4,-13,(g+4)*1.7,6,3,c[1]);
+    for(const d of [-1,1]){ctx.save();ctx.translate(d*g,0);ctx.rotate(d*.1*k);ctx.save();ctx.beginPath();ctx.rect(d<0?-70:-4,-60,d<0?66:80,120);ctx.clip();skin();ctx.restore();
+      ell(-4,0,9*k,29,'#ffe9b8');ell(-4+d*-1.5,0,6.5*k,22,c[0]);ctx.restore()}
+  }else{
+    skin();
+    if(o>0){ctx.translate(-1,2);if(kind==='cream'){ctx.shadowColor='rgba(255,225,60,.95)';ctx.shadowBlur=36*o}ell(0,0,33*o+1,25*o,'#8a4513');ctx.shadowBlur=0;ell(0,0,31.5*o,23.5*o,'#ffe9b8');ctx.save();ctx.scale(1,Math.max(.02,o));filling(kind,27*Math.min(1,o*1.1),19.5);ctx.restore()}
+  }
+  ctx.restore()}
+const BULB=[[26,205],[82,214],[140,219],[220,219],[278,214],[334,205]];
+function stall(now){
+  // 천막
+  ctx.fillStyle='#3b1712';ctx.fillRect(0,0,W,VH);
+  for(let i=0;i<9;i++){ctx.beginPath();ctx.moveTo(150+i*8,0);ctx.lineTo(158+i*8,0);ctx.lineTo(-50+(i+1)*52,190);ctx.lineTo(-50+i*52,190);ctx.fillStyle=i%2?'#8f2a1f':'#b5432c';ctx.fill()}
+  const sh=ctx.createLinearGradient(0,0,0,200);sh.addColorStop(0,'rgba(30,8,10,.72)');sh.addColorStop(1,'rgba(40,12,10,.38)');ctx.fillStyle=sh;ctx.fillRect(0,0,W,200);
+  for(let i=0;i<8;i++)ell(-6+i*53,188,27,13,i%2?'#a83a28':'#e8d3b4');
+  // 철판
+  const g=ctx.createLinearGradient(0,200,0,512);g.addColorStop(0,'#4c4a50');g.addColorStop(1,'#2a292e');rr(6,202,348,308,20,'#17161a');ctx.beginPath();ctx.roundRect(11,206,338,298,16);ctx.fillStyle=g;ctx.fill();
+  for(let i=0;i<7;i++)line('rgba(0,0,0,.2)',2,18,246+i*40,342,246+i*40);
+  const hg=ctx.createRadialGradient(CX,CY,20,CX,CY,210);hg.addColorStop(0,`rgba(255,150,60,${.3+.04*Math.sin(now*5)})`);hg.addColorStop(1,'rgba(255,120,40,0)');ctx.fillStyle=hg;ctx.fillRect(11,206,338,298);
+  // 전구
+  ctx.beginPath();ctx.moveTo(-10,186);ctx.quadraticCurveTo(CX,216,370,186);ctx.strokeStyle='#1c0d0a';ctx.lineWidth=2.4;ctx.stroke();
+  for(const [x,y0] of BULB){const y=y0-3+Math.sin(now*1.6+x)*1,gl=ctx.createRadialGradient(x,y,1,x,y,28);gl.addColorStop(0,'rgba(255,220,130,.75)');gl.addColorStop(1,'rgba(255,190,80,0)');ctx.fillStyle=gl;ctx.fillRect(x-28,y-28,56,56);rr(x-3,y-10,6,6,1.5,'#2a1712');ell(x,y,5.5,6.5,'#fff1bd')}
+  // 아래 나무 판과 종이봉투
+  const wd=ctx.createLinearGradient(0,512,0,VH);wd.addColorStop(0,'#9b5f33');wd.addColorStop(1,'#5b321a');ctx.fillStyle=wd;ctx.fillRect(0,512,W,VH-512);line('rgba(255,220,170,.35)',3,0,514,W,514);
+  for(const y of [556,600])line('rgba(50,22,8,.35)',2,0,y,W,y);
+  for(const [x,rot] of [[84,-.06],[180,.03],[276,-.02]]){ctx.save();ctx.translate(x,590);ctx.rotate(rot);ctx.beginPath();ctx.moveTo(-32,-46);for(let i=0;i<8;i++)ctx.lineTo(-32+i*8+4,i%2?-46:-51);ctx.lineTo(32,-46);ctx.lineTo(29,70);ctx.lineTo(-29,70);ctx.closePath();ctx.fillStyle='#f3e2c2';ctx.fill();txt('붕어빵',0,-16,F(900,15),'#b5432c');ctx.restore()}
+}
+function steam(now){for(let i=0;i<12;i++){const r=mk(i*41+7),k=(now*(.22+r()*.16)+r())%1,x=40+r()*280+Math.sin(now*1.3+i)*9;y=mix(480,190,k),R=26+k*26,g=ctx.createRadialGradient(x,y,0,x,y,R);g.addColorStop(0,`rgba(255,255,255,${.17*Math.sin(k*Math.PI)})`);g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fillRect(x-R,y-R,R*2,R*2)}}
+
+// st: {R, t, rv: 정답 공개 시각, pick: 고른 자리(틀렸을 때), num: 번호 보이기, odd: 찾을 속, pop: 처음에 튀어나오기}
+function draw(st,now){
+  ctx.setTransform(S,0,0,S,0,0);stall(now);
+  const {R,t}=st,s=LAY[R.n].s,rv=st.rv??1e9,odd=st.odd||'cream',other=odd==='cream'?'bean':'cream';
+  const slotOf=f=>R.hist[R.hist.length-1][f],L=[];
+  for(let f=0;f<R.n;f++){const p=posOf(R,f,t),special=f===R.sp,wrong=st.pick!=null&&st.pick!==R.answer,mine=wrong&&slotOf(f)===st.pick;
+    const d=special?rv+(wrong?.55:0):mine?rv:rv+(wrong?1:.45);
+    let o=t<R.show?1:1-ease(clamp((t-R.show)/CLOSE,0,1)),k=0;
+    if(t>=d){const e=clamp((t-d)/.28,0,1),b=1-Math.pow(1-e,3)+Math.sin(e*Math.PI)*.22;if(special)k=b;else o=Math.min(1,b)}
+    const pop=st.pop?clamp((t-f*.05)/.22,0,1):1,sc=s*(pop<1?ease(pop)*1.05:1)*(k?1+.08*Math.min(1,k):1);
+    const wob=!k&&t>R.end&&t<rv?Math.sin(now*22+f)*.7:0;
+    if(sc>.01)L.push({x:mix(p.x,CX,k*.1)+wob,y:p.y,sc,kind:special?odd:other,o,k,m:p.m,z:p.m>0?2:k?3:1,slot:slotOf(f)})}
+  L.sort((a,b)=>a.z-b.z);for(const q of L)fish(q.x,q.y,q.sc,q.kind,q.o,q.k,q.m,now);
+  steam(now);
+  if(st.num&&t>=R.end&&t<rv)for(const q of L){const b=ease(clamp((t-R.end-q.slot*.05)/.16,0,1));if(b>0){ell(q.x,q.y,21*b,21*b,'#3a1a0c');ell(q.x,q.y,18.5*b,18.5*b,'#fff');txt(q.slot+1,q.x,q.y+1.5,F(900,24*b),'#3a1a0c')}}
+}
+
+/* ---------- 릴스: 세 판을 이어 붙인다 ---------- */
+if(REEL){
+  // [단계, 속 보여 주는 시간, 멈춘 뒤 공개까지, 공개 뒤]
+  const PLAN=[[[3,3,.5],.38,.7,1.45],[[4,6,.38],1.15,.75,1.35],[[5,9,.32],1.25,1.9,2.1]];
+  let T=0;const EV=[],PICK=[];
+  const RS=PLAN.map(([lv,show,wait,hold],i)=>{
+    let sd=(i+1)*100,R;do{R=makeRound(++sd,lv,show)}while(R.answer===R.sp||(i===0&&R.sp!==0)||(PICK.some(p=>p.answer===R.answer+1))||(i===2&&(R.answer===2||R.sp===2||R.swaps.filter(w=>w.A===R.sp||w.B===R.sp).length<5)));
+    const o={R,at:T,rv:R.end+wait,len:R.end+wait+hold},ev=(type,t,x)=>EV.push({type,t:+(T+t).toFixed(3),i,...x});
+    ev('round',0);ev('close',show+CLOSE*.7);R.swaps.forEach((w,k)=>ev('swap',R.t0+k*R.step,{k}));ev('stop',R.end);ev('open',o.rv);PICK.push({seed:sd,from:R.sp+1,answer:R.answer+1});
+    T+=o.len;return o});
+  window.DUR=T;window.EVENTS=EV;window.PICK=PICK;
+  window.frame=t=>{const i=Math.max(0,RS.findLastIndex(r=>t>=r.at-1e-6)),r=RS[i];draw({R:r.R,t:t-r.at,rv:r.rv,num:i===2,pop:i>0},t)};
+  console.assert(selfTest(1000)==='ok','자체 검사 실패');
+  document.fonts.load('900 20px P').then(()=>document.fonts.ready).then(()=>{document.title='ready'});
+}
+
+/* ---------- 웹 ---------- */
+if(!REEL){
+  const $=id=>document.getElementById(id);
+  const title=n=>n>=5?`${name()} 탐지기`:n>=3?'매의 눈':n>=1?'붕어빵 단골':(odd==='cream'?'팥붕도 맛있다파':'슈붕도 맛있다파');
+  let odd='cream',lv=0,st={R:makeRound(7,level(0),1e9),t:.5},mode='idle',last=performance.now(),ac=null,soundOn=true,beat=0; // mode: idle · play · reveal · over
+  const name=()=>odd==='cream'?'슈붕':'팥붕';
+  function snd(f,f2,len,v=.09,type='triangle'){if(!soundOn)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2,t+len);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start();o.stop(t+len)}catch(e){}}
+  // 공유 링크 ?n=0~30
+  const n0=new URLSearchParams(location.search).get('n');
+  if(/^\d{1,2}$/.test(n0||'')&&+n0<=30){$('banner').textContent=`친구는 ${+n0}번 찾았대요! 너는?`;$('banner').hidden=false}
+  function round(){st={R:makeRound((Math.random()*2**31)|0,level(lv)),t:0,num:true,odd,pop:true};mode='play';beat=0}
+  function start(o){if(o)odd=o;lv=0;$('form').hidden=true;$('result').hidden=true;$('share').textContent='친구는 몇 번 찾나 보내기';round();cv.focus({preventScroll:true})}
+  function pick(slot){if(mode!=='play'||st.t<st.R.end||slot<0||slot>=st.R.n)return;st.pick=slot;st.rv=st.t;const ok=slot===st.R.answer;mode=ok?'reveal':'over';
+    if(ok){lv++;[660,880,1175].forEach((f,i)=>setTimeout(()=>snd(f,f,.22),i*80))}else snd(320,110,.5)}
+  function result(){mode='idle';const n=lv;$('rTop').textContent=`${name()} 찾기 ${n}번 성공!`;$('rName').textContent=title(n);
+    $('rText').textContent=n>=5?'이 정도면 냄새로 찾은 거 아니에요?':n>=3?'붕어빵 사장님도 놀랄 눈썰미':n>=1?'다음 판은 조금 더 빨라져요. 한 번 더!':'괜찮아요, 그것도 맛있으니까';$('result').hidden=false;$('share').disabled=true;setTimeout(()=>$('share').disabled=false,900)}
+  async function share(){const n=lv,url=location.href.split(/[?#]/)[0]+'?n='+Math.min(30,n),text=`🐟 슈크림 붕어빵은 어디?\n섞이는 붕어빵 중에 ${name()} ${n}번 찾음! 나는 "${title(n)}"\n너는 몇 번 찾아?`;
+    try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){if(e.name!=='AbortError')$('share').textContent='복사가 안 됐어요'}}
+  cv.addEventListener('pointerdown',e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*W,y=(e.clientY-b.top)/b.height*VH;
+    const d=LAY[st.R.n].p.map((p,i)=>[Math.hypot(p[0]-x,(p[1]-y)*1.2),i]).sort((a,b)=>a[0]-b[0])[0];if(d[0]<66)pick(d[1])});
+  cv.addEventListener('keydown',e=>{if(/^[1-5]$/.test(e.key))pick(+e.key-1)});
+  $('goC').onclick=()=>start('cream');$('goB').onclick=()=>start('bean');$('again').onclick=()=>{$('result').hidden=true;$('form').hidden=false;mode='idle'};$('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  const loop=ts=>{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts;
+    if(mode!=='idle'){st.t+=dt;const k=Math.floor((st.t-st.R.t0)/st.R.step);if(k>=beat&&beat<st.R.swaps.length){beat=k+1;snd(300+k*28,480+k*28,.1,.07)}
+      if(mode==='reveal'&&st.t>st.rv+1.5)round();else if(mode==='over'&&st.t>st.rv+2.3)result()}
+    draw(st,ts/1000);
+    if(mode!=='idle'){const R=st.R,T=st.t<R.t0?`${name()}은 여기! 잘 봐 두기`:st.t<R.end?'눈으로 따라가는 중…':mode==='play'?`${name()}은 어디? 눌러서 고르기`:mode==='reveal'?'정답!':odd==='cream'?'앗, 팥이었다!':'앗, 슈크림이었다!';
+      txt(`${mode==='reveal'?lv:lv+1}단계`,W/2,72,F(900,30),'#ffd84a',5);txt(T,W/2,112,F(900,19),'#fff',5)}
+    requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+</script>
