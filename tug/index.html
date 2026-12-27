@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>홀수날 vs 짝수날 줄다리기 · 지는 팀이 커피</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+:root{--bg:#141b2b;--panel:#243049;--line:#41527a;--ink:#f6f8ff;--gold:#ffd84a;--odd:#e2453c;--even:#2f6fe0;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  user-select:none;-webkit-user-select:none;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;justify-content:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.primary{background:var(--gold);color:#3a2200;border-color:transparent}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;
+  background:rgba(16,22,38,.88);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:22px;word-break:keep-all;font-weight:900}
+.form p{margin:0;font-size:14px;font-weight:700;line-height:1.65;word-break:keep-all}
+.form .big{font-size:34px;font-weight:900;color:var(--gold);line-height:1.2;word-break:keep-all}
+#result button{min-width:210px;padding:13px 18px;font-size:16px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;width:100%;max-width:310px}
+.days button{padding:0;height:40px;border-radius:10px;border:0;font-weight:900;font-size:16px;color:#fff;background:var(--even)}
+.days button.odd{background:var(--odd)}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:8px 12px;border-radius:10px}
+#pull{position:absolute;left:12%;right:12%;bottom:3%;height:14%;font-size:30px;font-weight:900;border:0;color:#fff;border-radius:22px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+#pull:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+</style>
+<div class="wrap">
+<canvas id="c" tabindex="0" aria-label="줄다리기 게임 화면. 화면이나 당겨 버튼을 연타하거나 스페이스바를 연타해요"></canvas>
+<button id="pull" hidden>당겨!</button>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🪢 홀수날 vs 짝수날 줄다리기</h1>
+  <p>지는 팀이 커피 사기 ☕<br><b>내 생일은 며칠?</b> 누르면 바로 시작!</p>
+  <div class="days" id="days"></div>
+  <p>연타해서 우리 팀을 도와줘요</p>
+</div>
+<div class="form" id="result" role="status" hidden>
+  <p id="rTop"></p>
+  <div class="big" id="rName"></div>
+  <p id="rText"></p>
+  <button class="primary" id="share">커피 내기 친구한테 보내기</button>
+  <button id="retry">재대결</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button id="again">처음부터</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// 웹과 릴스가 같은 규칙(step)을 쓴다. x: 깃발 위치 -100(홀수 승) ~ 100(짝수 승). 편: 0 홀수(왼쪽) · 1 짝수(오른쪽)
+const REEL=!!window.REEL;
+const W=360,VH=640,S=3,DT=1/120;
+const FONT=REEL?'P':'"Gothic A1"';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,k)=>a+(b-a)*k,ease=k=>k*k*(3-2*k);
+const mk=sd=>()=>{sd|=0;sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const NM=['홀수','짝수'];
+
+/* ---------- 규칙 ---------- */
+const POW=200,YO=260,YOLEN=.5,BACK=50,DRAG=2.1,LATE=14; // 힘 · 영차 힘 · 영차 길이 · 밀린 팀 버티기 · 마찰 · 이때부터 판이 난다
+const LAZY=60,TAP=13,MAXTAP=12; // 웹: 가만히 있으면 우리 팀이 약하고, 1초 연타 수만큼 세진다
+function newGame(seed,me=-1){const r=mk(seed);return {r,me,t:0,x:0,v:0,f:[0,0],to:[0,0],next:0,yo:[-9,-9],yoAt:[1+r()*2,1+r()*2],win:-1,end:0,ev:[]}}
+function step(G,taps=0){ // taps: 최근 1초 연타 수
+  if(G.win>=0)return;const r=G.r;G.t+=DT;
+  if(G.t>=G.next){G.next+=.5;G.to=[r(),r()]}
+  for(const i of [0,1]){G.f[i]+=(G.to[i]-G.f[i])*DT*5;
+    if(G.t>=G.yoAt[i]){G.yo[i]=G.t;G.yoAt[i]=G.t+1.6+r()*2.2;G.ev.push({type:'yo',t:G.t,i})}}
+  const pull=i=>G.f[i]*POW+(G.t-G.yo[i]<YOLEN?YO*Math.sin((G.t-G.yo[i])/YOLEN*Math.PI):0)+(i===G.me?Math.min(MAXTAP,taps)*TAP-LAZY:0);
+  const late=Math.max(0,G.t-LATE);
+  let a=pull(1)-pull(0)-BACK*(late?Math.max(0,1-late):1)*G.x/100;
+  a+=Math.sign(G.x||1)*late*45; // 14초부터는 앞선 쪽으로 점점 기운다 → 반드시 끝난다
+  G.v+=(a-DRAG*G.v)*DT;const o=G.x;G.x+=G.v*DT;
+  if(o*G.x<0)G.ev.push({type:'flip',t:G.t});
+  if(Math.abs(G.x)>=100){G.x=100*Math.sign(G.x);G.win=G.x>0?1:0;G.end=G.t;G.ev.push({type:'fin',t:G.t,i:G.win})}}
+// 자체 검사: 모두 끝남, 깃발이 튀지 않음, 연타 없는 대결은 반반
+function selfTest(N){let odd=0;for(let s=1;s<=N;s++){const G=newGame(s);let o=0;while(G.win<0){step(G);if(!(Math.abs(G.x-o)<2.5))return `튐 ${s}`;o=G.x;if(G.t>25)return `안 끝남 ${s}`}if(!G.win)odd++}
+  return odd/N>=.45&&odd/N<=.55?'ok':`홀수 승률 ${odd/N}`}
+
+/* ---------- 그림 ---------- */
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W*S;cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight,h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit);fit();
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,stroke=0,sc='rgba(20,28,50,.9)'){ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rr(x,y,w,h,r,c){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function ell(x,y,a,b,c,rot=0){ctx.beginPath();ctx.ellipse(x,y,Math.max(0,a),Math.max(0,b),rot,0,7);ctx.fillStyle=c;ctx.fill()}
+function line(c,w,...p){ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke()}
+const COL=[['#e2453c','#a82620','#ffd9d3'],['#2f6fe0','#1b479f','#d6e5ff']],INK='#33415e';
+const GY=436,HOLD=29,GAP=[30,61,92,123],LINE=80; // 땅 · 줄 잡는 높이 · 깃발에서 거리 · 승리선
+
+function backdrop(cam,v){
+  const g=ctx.createLinearGradient(0,0,0,330);g.addColorStop(0,'#3f6fb5');g.addColorStop(1,'#bfe0f5');ctx.fillStyle=g;ctx.fillRect(-60,-60,W+120,420);
+  // 먼 산 · 학교
+  ctx.beginPath();ctx.moveTo(-60,340);for(let i=0;i<=12;i++)ctx.lineTo(-60+i*42-cam*.12,300-(i%2?34:6)-(i%3)*8);ctx.lineTo(460,340);ctx.closePath();ctx.fillStyle='#9fc0dc';ctx.fill();
+  const sx=-cam*.25;rr(44+sx,292,272,66,4,'#efe2cf');rr(40+sx,286,280,9,3,'#fff');
+  for(let i=0;i<11;i++)for(let j=0;j<2;j++)rr(54+sx+i*23.4,302+j*24,15,14,2,'#7fa3c4');
+  for(let i=0;i<6;i++){const x=-34+i*86-cam*.5;rr(x-3,336,6,24,2,'#7a5a44');for(const [w,y] of [[21,344],[16,330],[10,317]]){ctx.beginPath();ctx.moveTo(x-w,y);ctx.lineTo(x+w,y);ctx.lineTo(x,y-24);ctx.fillStyle='#3f7a63';ctx.fill();ctx.beginPath();ctx.moveTo(x-w*.45,y-13);ctx.lineTo(x+w*.45,y-13);ctx.lineTo(x,y-24);ctx.fillStyle='#fff';ctx.fill()}}
+  // 운동장
+  const e=ctx.createLinearGradient(0,358,0,VH);e.addColorStop(0,'#e3c79c');e.addColorStop(1,'#b98f60');ctx.fillStyle=e;ctx.fillRect(-60,358,W+120,VH);
+  for(let i=0;i<16;i++)ell(-60+i*32-cam*.7+(i%3)*8,360,24,6,'#fff');
+  for(let i=0;i<46;i++){const r=mk(i*31+5),x=-90+r()*540-cam,y=376+r()*250;i%5?ell(x,y,2+r()*2,1.4,'rgba(110,74,40,.4)'):ell(x,y,16+r()*16,4+r()*3,'rgba(255,255,255,.8)')}
+}
+function placard(i,x,k,lead){ // 이름판: 앞선 쪽이 커진다
+  const w=138,h=84,s=1+k*.07+lead*.05;ctx.save();ctx.translate(x,256);ctx.scale(s,s);ctx.rotate((i?1:-1)*(.02+k*.05));
+  rr(-4,h/2-6,8,70,2,'#8a6a4c');rr(-w/2,-h/2+4,w,h,14,COL[i][1]);rr(-w/2,-h/2,w,h,14,COL[i][0]);
+  txt(NM[i],0,-10,F(900,52),'#fff');txt(i?'2 · 4 · 6 … 30일':'1 · 3 · 5 … 31일',0,28,F(900,14),COL[i][2]);ctx.restore()}
+// 찹쌀떡 하나. (x, GY)는 발, d: 바깥 방향(-1 왼쪽 팀), a: 바깥으로 누운 각도(음수면 앞으로 엎어짐)
+function mochi(i,n,x,y,d,a,o){
+  ctx.save();ctx.translate(x,y);ell(0,2,21,5,'rgba(70,40,15,.25)');
+  for(const q of [-1,1]){const l=o.walk?Math.max(0,Math.sin(o.walk+q*1.57+n))*4:0;ell(q*8-d*4,-2-l,7.5,4.6,COL[i][1])}
+  ctx.rotate(d*a);ctx.scale(1+o.sq*.07,1-o.sq*.07);
+  ctx.beginPath();ctx.moveTo(-15,-3);ctx.bezierCurveTo(-25,-16,-21,-70,0,-70);ctx.bezierCurveTo(21,-70,25,-16,15,-3);ctx.quadraticCurveTo(0,2,-15,-3);ctx.closePath();
+  const g=ctx.createLinearGradient(0,-70,0,0);g.addColorStop(0,'#fff');g.addColorStop(1,'#f3e4dc');ctx.fillStyle=g;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=2.2;ctx.stroke();
+  // 털모자
+  ctx.beginPath();ctx.moveTo(-16,-59);ctx.bezierCurveTo(-15,-78,15,-78,16,-59);ctx.closePath();ctx.fillStyle=COL[i][0];ctx.fill();ctx.stroke();rr(-18,-62,36,7,3.5,COL[i][2]);ell(0,-76,5,5,'#fff');
+  // 얼굴 (깃발 쪽을 본다)
+  const f=-d*3.5,ey=-48;ell(f-11,ey+5,3.4,2.2,'#ffb3ad');ell(f+11,ey+5,3.4,2.2,'#ffb3ad');
+  if(o.face==='pull')for(const q of [-1,1])line(INK,2,f+q*9,ey-3,f+q*4.5,ey,f+q*9,ey+3);
+  else if(o.face==='joy')for(const q of [-1,1])line(INK,2,f+q*10,ey+1,f+q*7,ey-3,f+q*4,ey+1);
+  else for(const q of [-1,1])ell(f+q*7,ey,2.1,2.6,INK);
+  if(o.face==='joy')ell(f,ey+5,3.4,3.2,'#b3343a');else if(o.yo>.05)ell(f,ey+6,2+o.yo*1.6,1.6+o.yo*2,'#b3343a');else line(INK,1.8,f-2.5,ey+6,f+2.5,ey+6);
+  txt(n,0,-14,F(900,22),COL[i][0]);
+  ctx.restore()}
+// st: {x, v, yo:[0~1,0~1], fin: 끝난 뒤 지난 시간(-1이면 아직), win}
+function draw(st,now){
+  const {x,v,fin,win}=st,done=fin>=0,lose=1-win;
+  ctx.setTransform(S,0,0,S,0,0);
+  const cam=x*.54,z=1-.1*Math.abs(x)/100,shake=done&&fin<.35?(1-fin/.35)*Math.sin(now*90)*3:0;
+  ctx.translate(180,GY+shake);ctx.scale(z,z);ctx.translate(-180,-GY);
+  backdrop(cam,v);
+  const fx=180+x*.26;
+  for(const i of [0,1])placard(i,i?254:106,done?(i===win?.6+.4*Math.sin(now*9):0):st.yo[i],done?(i===win?1:-1):clamp((i?1:-1)*x/60,-1,1));
+  // 가운데 선과 승리선(팀 색, 깃발이 닿으면 끝)
+  line('rgba(255,255,255,.9)',4,180-cam,GY-14,180-cam-6,GY+34);
+  for(const i of [0,1]){const lx=180+(i?1:-1)*LINE-cam;line('#fff',9,lx,GY-14,lx-(i?-6:6),GY+40);line(COL[i][0],5.5,lx,GY-14,lx-(i?-6:6),GY+40)}
+  // 팀 계산
+  const T=[0,1].map(i=>{const d=i?1:-1,good=clamp(v*d/45,-1,1); // good: 우리 쪽으로 끌려오는 중
+    return GAP.map((g,k)=>{const n=k*2+1+i;let px=fx+d*g+Math.sin(now*31+k*2+i)*.7,y=GY,a=.36+good*-.05+st.yo[i]*.2+Math.sin(now*17+k)*.025,face=good<-.15||st.yo[i]>.2?'pull':good>.35?'joy':'eye',sq=st.yo[i]*.8+Math.sin(now*13+k)*.15,walk=now*13+k,yo=st.yo[i];
+      if(face==='joy')face='eye';
+      if(done&&i===win){const u=Math.max(0,fin-.35-k*.06);a=mix(a,0,ease(clamp(fin/.3,0,1)));y-=Math.abs(Math.sin(u*7.5))*24*(u>0);face='joy';walk=0;yo=0;sq=0}
+      if(done&&i===lose){const u=clamp((fin-k*.09)/.32,0,1),up=ease(clamp((fin-1.35-k*.07)/.35,0,1));a=mix(mix(a,-1.42,u*u),0,up);px-=d*16*Math.sin(u*1.57)*(1-up);y-=Math.sin(u*Math.PI)*10+(1-up)*u*8;face=up>.6?'eye':'pull';walk=0;yo=0;sq=u>=1&&up<=0?.4:0}
+      return {i,n,px,y,a,d,o:{face,sq,walk,yo}}})});
+  const all=[...T[0]].reverse().concat([...T[1]].reverse());
+  // 줄: 끝나면 땅으로 떨어진다. 몸 앞을 지나고 그 위를 손이 잡는다
+  const drop=done?ease(clamp(fin/.3,0,1)):0,ry=mix(GY-HOLD,GY+3,drop),L=fx-GAP[3]-26,Rr=fx+GAP[3]+26;
+  const rope=()=>{const w=(1-drop)*(.8+Math.max(...st.yo)*1.2),pt=[L-10,GY+1,L+6,mix(GY-14,GY+3,drop)];for(let q=L+22;q<=Rr-22;q+=6)pt.push(q,ry+Math.sin(now*60+q*.12)*w+drop*Math.sin(q*.09)*4);pt.push(Rr-6,mix(GY-14,GY+3,drop),Rr+10,GY+1);
+    line('#6b4420',8,...pt);line('#d9a35c',5,...pt);ctx.setLineDash([3,5]);line('#a8743a',2,...pt);ctx.setLineDash([])};
+  if(done){rope();const up=ease(clamp((fin-1.65)/.3,0,1)),d=lose?1:-1;if(up>0)for(const g of GAP)for(const q of [-1,1])line(COL[lose][1],5,fx+d*g+q*15,GY-36,fx+d*g+q*13,GY-88+(1-up)*30)}
+  for(const m of all)mochi(m.i,m.n,m.px,m.y,m.d,m.a,m.o);
+  if(!done){rope();for(const m of all){const hx=m.px+m.d*Math.tan(m.a)*HOLD;for(const q of [-1,1]){ell(hx+q*7,ry,5.4,5.4,COL[m.i][1]);ell(hx+q*7,ry-.6,4,4,COL[m.i][0])}}}
+  // 깃발
+  const fy=ry+4;line('#7a2d12',2,fx,ry-5,fx,ry+6);ctx.beginPath();const sw=Math.sin(now*9)*2-v*.08;ctx.moveTo(fx-8,fy);ctx.lineTo(fx+8,fy);ctx.lineTo(fx+7+sw,fy+22);ctx.lineTo(fx+sw,fy+16);ctx.lineTo(fx-7+sw,fy+22);ctx.closePath();ctx.fillStyle='#ffd21f';ctx.fill();ctx.strokeStyle='#8a5a00';ctx.lineWidth=1.6;ctx.stroke();
+  // 끌려가는 팀 발밑 흙
+  const sp=Math.min(1,Math.abs(v)/38);if(!done&&sp>.12){const i=v>0?0:1,d=i?1:-1;for(let q=0;q<26;q++){const u=(now*2.6+q*.381)%1,r=mk(q*7+3),bx=fx+d*GAP[q%4]-d*6;
+    ell(bx-d*u*(14+r()*20)+d*4,GY+1-Math.sin(u*Math.PI)*(3+r()*8),(2+r()*3)*(1-u*.5),(2+r()*3)*(1-u*.5),`rgba(${q%3?'140,98,56':'255,255,255'},${sp*(1-u)*.95})`)}}
+  // 영차 글자
+  if(!done)for(const i of [0,1])if(st.yo[i]>.1)txt('영차!',fx+(i?1:-1)*76,336-st.yo[i]*6,F(900,17+st.yo[i]*7),'#fff',5,COL[i][1]);
+  if(done){
+    // 진 팀 커피 쟁반
+    const up=ease(clamp((fin-1.65)/.3,0,1));if(up>0){const d=lose?1:-1,cx=fx+d*76,ty=GY-94+(1-up)*30+Math.sin(now*5)*1.2;ctx.globalAlpha=up;
+      rr(cx-60,ty,120,7,3.5,'#8a5a34');
+      for(let q=0;q<4;q++){const x0=cx-42+q*28;ctx.beginPath();ctx.moveTo(x0-9,ty-25);ctx.lineTo(x0+9,ty-25);ctx.lineTo(x0+7,ty);ctx.lineTo(x0-7,ty);ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=1.6;ctx.stroke();rr(x0-8.5,ty-18,17,9,1,'#b5793f');rr(x0-10.5,ty-29,21,5,2,'#5b3a22');line('rgba(255,255,255,.8)',2,x0-2,ty-34,x0+2+Math.sin(now*4+q)*2,ty-40,x0-1,ty-46)}ctx.globalAlpha=1}
+    // 이긴 팀 색종이
+    for(let q=0;q<46;q++){const r=mk(q*13+1),u=fin*(.5+r()*.5)-r()*.5;if(u<0||u>2.6)continue;const x0=fx+(win?1:-1)*(20+r()*120)+Math.sin(now*3+q)*6,y0=230+u*95;ctx.save();ctx.translate(x0,y0);ctx.rotate(now*4+q);rr(-3,-2,6,4,1,['#ffd21f','#fff',COL[win][0],'#5cc98a'][q%4]);ctx.restore()}}
+  // 눈발
+  ctx.setTransform(S,0,0,S,0,0);for(let q=0;q<34;q++){const r=mk(q*19+2),y0=(r()*VH+now*(22+r()*26))%VH;ell(r()*W+Math.sin(now+q)*10,y0,1+r()*1.6,1+r()*1.6,'rgba(255,255,255,.75)')}
+}
+const yoOf=(G,i,t)=>{const u=(t-G.yo[i])/YOLEN;return u>=0&&u<1?Math.sin(u*Math.PI):0};
+
+/* ---------- 릴스: 시드를 1부터 돌려 조건에 맞는 첫 판 ---------- */
+if(REEL){
+  const SKIP=.9,HOLDT=3.7;let G,log,near,sd=0; // 당기기 시작한 뒤 0.9초부터 보여 준다
+  for(;;){G=newGame(++sd);log=[];while(G.win<0){step(G);log.push([G.x,G.v,yoOf(G,0,G.t),yoOf(G,1,G.t)])}
+    // 승리선 15% 앞까지 갔다가 뒤집힌 순간(그 뒤 0을 지나감)
+    near=-1;for(const f of G.ev.filter(e=>e.type==='flip')){const p=G.ev.filter(e=>e.type==='flip'&&e.t<f.t).pop()?.t||0,seg=log.slice(p/DT|0,f.t/DT|0);const j=seg.findIndex(q=>Math.abs(q[0])>=85);if(j>=0&&p+j*DT>SKIP+4)near=p+j*DT}
+    const s=log[Math.round(SKIP/DT)];
+    // 첫 장면 조건은 '홀수가 끌려가는 중'뿐. 누가 이기는지는 보지 않는다
+    if(near>0&&G.end-SKIP>=13.5&&G.end-SKIP<=16.5&&s[0]>8&&s[1]>22&&G.ev.filter(e=>e.type==='flip'&&e.t>SKIP).length>=4)break;
+    if(sd>20000)throw new Error('조건에 맞는 판 없음')}
+  window.DUR=G.end-SKIP+HOLDT;window.EVENTS=[...G.ev,{type:'near',t:near},{type:'tray',t:G.end+1.65}].map(e=>({...e,t:+(e.t-SKIP).toFixed(3)})).sort((a,b)=>a.t-b.t);window.PICK={seed:sd,win:NM[G.win],flips:G.ev.filter(e=>e.type==='flip').length};
+  window.frame=t=>{const u=t+SKIP,q=log[Math.min(log.length-1,Math.round(u/DT))],fin=u-G.end;draw({x:q[0],v:fin>=0?0:q[1],yo:fin>=0?[0,0]:[q[2],q[3]],fin:fin>=0?fin:-1,win:G.win},u)};
+  console.assert(selfTest(1000)==='ok','자체 검사 실패');
+  document.fonts.load('900 20px P').then(()=>document.fonts.ready).then(()=>{document.title='ready'});
+}
+
+/* ---------- 웹 ---------- */
+if(!REEL){
+  const $=id=>document.getElementById(id);
+  let G=newGame(3),me=0,mode='idle',ready=0,acc=0,fin=-1,taps=[],count=0,last=performance.now(),ac=null,soundOn=true,seen=0; // mode: idle · ready · play · over
+  function snd(f,f2,len,v=.09,type='triangle'){if(!soundOn)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2,t+len);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start();o.stop(t+len)}catch(e){}}
+  // 공유 링크 ?t=odd|even&w=0|1 (생일 날짜는 넣지 않는다)
+  const q=new URLSearchParams(location.search),t0=q.get('t'),w0=q.get('w');
+  if((t0==='odd'||t0==='even')&&(w0==='0'||w0==='1')){$('banner').textContent=`친구는 ${NM[t0==='odd'?0:1]}팀으로 ${w0==='1'?'이겼대요':'졌대요'}! 너는 무슨 날?`;$('banner').hidden=false}
+  for(let d=1;d<=31;d++){const b=document.createElement('button');b.textContent=d;b.className=d%2?'odd':'';b.setAttribute('aria-label',`${d}일, ${NM[d%2?0:1]}팀`);b.onclick=()=>{me=d%2?0:1;start()};$('days').append(b)}
+  function start(){G=newGame((Math.random()*2**31)|0,me);mode='ready';ready=1.1;acc=0;fin=-1;taps=[];count=0;seen=0;$('form').hidden=$('result').hidden=true;$('pull').hidden=false;$('pull').style.background=COL[me][0];$('share').textContent='커피 내기 친구한테 보내기';cv.focus({preventScroll:true})}
+  function tap(){if(mode!=='play')return;const n=performance.now();taps=taps.filter(t=>n-t<1000);if(taps.length>=MAXTAP)return;taps.push(n);count++;snd(200+taps.length*22,150,.06,.06)}
+  function result(){mode='idle';const w=G.win===me,m=NM[me],o=NM[1-me];$('rTop').textContent=`${G.end.toFixed(1)}초 동안 연타 ${count}번!`;
+    $('rName').textContent=w?`${m}팀 승리!`:`${o}팀 승리…`;$('rText').innerHTML=w?`커피는 ${o}팀이 삽니다 ☕`:`이번 커피는 ${m}팀이…<br>대신 디저트는 얻어먹기 🍰`;
+    $('result').hidden=false;$('share').disabled=$('retry').disabled=true;setTimeout(()=>$('share').disabled=$('retry').disabled=false,900)} // 연타하던 손가락이 버튼을 누르지 않게
+  async function share(){const w=G.win===me,url=location.href.split(/[?#]/)[0]+`?t=${me?'even':'odd'}&w=${w?1:0}`,text=`🪢 홀수날 vs 짝수날 줄다리기\n나는 ${NM[me]}팀으로 ${w?'이겼어! 커피는 '+NM[1-me]+'팀이 사는 거다 ☕':'졌어… 복수해 줄 '+NM[me]+'날 생일 구함'}\n너는 홀수야 짝수야?`;
+    try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){if(e.name!=='AbortError')$('share').textContent='복사가 안 됐어요'}}
+  cv.addEventListener('pointerdown',tap);$('pull').addEventListener('pointerdown',tap);
+  addEventListener('keydown',e=>{if(e.code!=='Space'||(mode!=='play'&&mode!=='ready'))return;e.preventDefault();if(!e.repeat)tap()});
+  $('again').onclick=()=>{$('result').hidden=true;$('pull').hidden=true;$('form').hidden=false;mode='idle';fin=-1;G=newGame(3)};$('retry').onclick=start;$('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  const loop=ts=>{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts;
+    if(mode==='ready'&&(ready-=dt)<=0){mode='play';snd(900,1300,.25)}
+    if(mode==='play'){taps=taps.filter(t=>performance.now()-t<1000);for(acc+=dt;acc>=DT&&G.win<0;acc-=DT)step(G,taps.length);
+      for(;seen<G.ev.length;seen++)if(G.ev[seen].type==='yo')snd(150,90,.2,.12);
+      if(G.win>=0){mode='over';fin=0;$('pull').hidden=true;(G.win===me?[523,659,784,1047]:[392,330,262]).forEach((f,i)=>setTimeout(()=>snd(f,f,.25),i*110))}}
+    else if(mode==='over'){fin+=dt;if(fin>2.9)result()}else if(fin>=0)fin+=dt;
+    draw({x:G.x,v:fin>=0?0:G.v,yo:fin>=0?[0,0]:[yoOf(G,0,G.t),yoOf(G,1,G.t)],fin,win:G.win},ts/1000);
+    if(mode!=='idle'){txt(`나는 ${NM[me]}팀`,W/2,64,F(900,28),'#ffd84a',6);txt(mode==='ready'?'준비…':mode==='over'?(G.win===me?'이겼다!':'으악, 졌다!'):`연타로 도와줘! ${count}번`,W/2,104,F(900,20),'#fff',5)}
+    requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+</script>
