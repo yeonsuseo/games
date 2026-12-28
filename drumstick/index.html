@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마지막 닭다리 뺏기 · 첫째 vs 둘째 vs 막내 vs 외동</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;900&display=swap">
+<!--REEL-->
+<style>
+:root{--bg:#2a1a16;--panel:#4a3029;--line:#7a5344;--ink:#fff8ee;--gold:#ffd84a;color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Gothic A1",system-ui,sans-serif;margin:0;box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;touch-action:manipulation;
+  user-select:none;-webkit-user-select:none;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{position:relative}
+canvas{display:block;border-radius:14px;box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);max-width:100%;touch-action:none;-webkit-tap-highlight-color:transparent}
+.bar{display:flex;gap:8px;justify-content:center}
+button{font:inherit;font-weight:700;font-size:14px;padding:10px 18px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button.primary{background:var(--gold);color:#3a2200;border-color:transparent}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.form{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;text-align:center;
+  background:rgba(38,22,18,.88);border-radius:14px;box-sizing:border-box}
+.form h1{margin:0;font-size:24px;word-break:keep-all;font-weight:900}
+.form p{margin:0;font-size:15px;font-weight:700;line-height:1.65;word-break:keep-all}
+.form .big{font-size:32px;font-weight:900;color:var(--gold);line-height:1.2;word-break:keep-all}
+#result button{min-width:210px;padding:13px 18px;font-size:16px}
+.seats{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:300px}
+.seats button{padding:0;height:72px;border-radius:18px;border:0;font-weight:900;font-size:22px;color:#fff}
+.banner{background:var(--gold);color:#2a1a00;font-weight:900;font-size:13px;padding:8px 12px;border-radius:10px;word-break:keep-all}
+#grab{position:absolute;left:12%;right:12%;bottom:3%;height:14%;font-size:30px;font-weight:900;border:0;color:#fff;border-radius:22px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+#grab:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+</style>
+<div class="wrap">
+<canvas id="c" tabindex="0" aria-label="닭다리 뺏기 게임 화면. 남이 들었을 때 누르면 뺏고, 내가 들었을 때 연타하면 빨리 먹어요. 스페이스바도 돼요"></canvas>
+<button id="grab" hidden>뺏기!</button>
+<div class="form" id="form">
+  <div class="banner" id="banner" hidden></div>
+  <h1>🍗 마지막 닭다리 뺏기</h1>
+  <p>닭다리가 딱 하나 남았다!<br><b>너는 몇째?</b> 누르면 바로 시작</p>
+  <div class="seats" id="seats"></div>
+  <p>남이 들면 <b>뺏기</b>, 내가 들면 <b>연타로 먹기</b><br>입에 가까울수록 잘 뺏겨요</p>
+</div>
+<div class="form" id="result" role="status" hidden>
+  <p id="rTop"></p>
+  <div class="big" id="rName"></div>
+  <p id="rText"></p>
+  <button class="primary" id="share">형제·친구한테 보내기</button>
+  <button id="retry">다시 뺏기</button>
+</div>
+</div>
+<div class="bar" id="bar">
+  <button id="again">처음부터</button>
+  <button id="snd">소리 켜짐</button>
+</div>
+<script>
+// 웹과 릴스가 같은 규칙(step)을 쓴다. 자리: 0 첫째(왼쪽 아래) · 1 둘째(왼쪽 위) · 2 막내(오른쪽 위) · 3 외동(오른쪽 아래)
+const REEL=!!window.REEL;
+const W=360,VH=640,S=3,DT=1/120;
+const FONT=REEL?'P':'"Gothic A1"';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,k)=>a+(b-a)*k,ease=k=>k*k*(3-2*k);
+const mk=sd=>()=>{sd|=0;sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const NM=['첫째','둘째','막내','외동'],GA=['첫째가','둘째가','막내가','외동이'];
+const CONSOLE=['양보한 걸로 해요','날개 두 개 챙겼어요','콜라는 내 거','집에 가면 다 내 거'];
+
+/* ---------- 규칙 ---------- */
+const EAT=2.2,REACH=.36,BACKT=.3,CARRY=.3,COOL=.8,DAZE=.7,LATE=13; // 무는 데 걸리는 시간 · 손 뻗기 · 손 거두기 · 뺏어 가져오기 · 다시 뻗기까지 · 멍 · 이때부터 빨리 먹는다
+const LAZY=.55,TAP=.09,MAXTAP=12; // 웹: 내가 들었을 때 가만히 있으면 천천히, 1초 연타 수만큼 빨라진다
+const HEAD=[[70,372],[127,264],[233,264],[290,372]],DIR=[[.97,.24],[.86,.51],[-.86,.51],[-.97,.24]],PLATE={x:180,y:404,a:.35};
+const mouth=i=>[HEAD[i][0]+(i<2?4:-4),HEAD[i][1]+15];
+const hold=(i,p)=>{const m=mouth(i),d=68-52*p;return {x:m[0]+DIR[i][0]*d,y:m[1]+DIR[i][1]*d,a:Math.atan2(DIR[i][1],DIR[i][0])}};
+function turn(a,b,k){let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return a+d*k}
+function pose(G){if(G.own<0)return PLATE;const h=hold(G.own,G.p),k=ease(clamp((G.t-G.ct)/CARRY,0,1)),f=G.from;return {x:mix(f.x,h.x,k),y:mix(f.y,h.y,k)-Math.sin(k*Math.PI)*12,a:turn(f.a,h.a,k)}}
+const grip=q=>[q.x+Math.cos(q.a)*36,q.y+Math.sin(q.a)*36]; // 뼈 끝 = 손이 잡는 자리
+function newGame(seed,me=-1){const r=mk(seed);return {r,me,t:0,own:-1,p:0,ct:0,from:PLATE,reach:[-9,-9,-9,-9],done:[1,1,1,1],hx:[0,0,0,0].map(()=>grip(PLATE)),daze:[-9,-9,-9,-9],next:[0,0,0,0].map(()=>.35+r()*.5),got:[0,0,0,0],win:-1,end:0,ev:[]}}
+function go(G,j){if(G.win>=0||G.own===j||G.t<G.next[j])return false;G.reach[j]=G.t;G.done[j]=0;G.next[j]=G.t+COOL;G.ev.push({type:'reach',t:G.t,i:j});return true}
+function step(G,taps=0){
+  if(G.win>=0)return;const r=G.r;G.t+=DT;const late=Math.max(0,G.t-LATE);
+  for(let j=0;j<4;j++){
+    // 입에 가까울수록 다들 급해진다
+    if(j!==G.me&&G.own!==j&&G.t>=G.next[j]&&r()<DT*(G.own<0?4:.5+11*G.p*G.p))go(G,j);
+    if(!G.done[j]&&G.t-G.reach[j]>=REACH){G.done[j]=1;const q=pose(G);G.hx[j]=grip(q);
+      if(G.own===j)continue;
+      const free=G.own<0,ch=free?1:G.t-G.ct<CARRY?0:(.05+Math.max(0,G.p-.4)*1.05)*Math.max(0,1-late/4);
+      if(r()<ch){const v=G.own;if(v>=0){G.daze[v]=G.t;G.next[v]=G.t+DAZE;G.reach[v]=G.t-REACH;G.hx[v]=grip(q);G.got[j]++}
+        G.ev.push({type:'steal',t:G.t,i:j,v,p:G.p});G.from=q;G.own=j;G.p=0;G.ct=G.t;G.reach[j]=-9}
+      else G.ev.push({type:'miss',t:G.t,i:j})}}
+  if(G.own>=0&&G.t-G.ct>=CARRY){G.p+=DT/EAT*(G.own===G.me?LAZY+Math.min(MAXTAP,taps)*TAP:1)*(1+late*.5);
+    if(G.p>=1){G.p=1;G.win=G.own;G.end=G.t;G.ev.push({type:'fin',t:G.t,i:G.win})}}}
+// 자체 검사: 20초 안에 끝남, 든 사람은 0명 또는 1명, 닭다리가 튀지 않음, 네 자리 승률 21~29%
+function selfTest(N){const w=[0,0,0,0];for(let s=1;s<=N;s++){const G=newGame(s);let o=pose(G);while(G.win<0){step(G);const q=pose(G);if(!(Math.hypot(q.x-o.x,q.y-o.y)<8))return `튐 ${s}`;o=q;if(![-1,0,1,2,3].includes(G.own))return `주인 이상 ${s}`;if(G.t>20)return `안 끝남 ${s}`}w[G.win]++}
+  return w.every(x=>x/N>=.21&&x/N<=.29)?'ok':`승률 ${w}`}
+
+/* ---------- 그림 ---------- */
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W*S;cv.height=VH*S;
+if(REEL){for(const id of ['bar','form'])document.getElementById(id).style.display='none';document.body.style.padding='0';cv.style.borderRadius='0';cv.style.boxShadow='none'}
+function fit(){if(REEL)return;const bh=document.getElementById('bar').offsetHeight,h=Math.min(innerHeight-bh-40,(innerWidth-32)*16/9);cv.style.height=h+'px';cv.style.width=h*9/16+'px'}
+addEventListener('resize',fit);fit();
+const F=(w,s)=>`${w} ${s}px ${FONT}, sans-serif`;
+function txt(t,x,y,font,c,stroke=0,sc='rgba(60,30,18,.95)'){ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=sc;ctx.lineJoin='round';ctx.strokeText(t,x,y)}ctx.fillStyle=c;ctx.fillText(t,x,y)}
+function rr(x,y,w,h,r,c,o=0){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill();if(o)edge(o)}
+function ell(x,y,a,b,c,rot=0,o=0){ctx.beginPath();ctx.ellipse(x,y,Math.max(0,a),Math.max(0,b),rot,0,7);ctx.fillStyle=c;ctx.fill();if(o)edge(o)}
+function edge(w){ctx.strokeStyle=INK;ctx.lineWidth=w;ctx.lineJoin='round';ctx.stroke()}
+function line(c,w,...p){ctx.beginPath();ctx.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke()}
+const INK='#4a2d20',SKIN='#ffe0c6',COL=[['#3f74d8','#c9dcff'],['#2f9e6e','#c6f2dd'],['#f08a24','#ffe6bd'],['#9358d6','#ead7ff']],HAIR=['#33282a','#7a4a2c','#4a3040','#5b3a28'];
+
+function room(now){
+  const g=ctx.createLinearGradient(0,-20,0,330);g.addColorStop(0,'#b9694a');g.addColorStop(1,'#f3bd86');ctx.fillStyle=g;ctx.fillRect(-20,-20,W+40,360);
+  // 창밖 눈
+  rr(128,184,104,74,6,'#8a5236');rr(133,189,94,64,3,'#27385f');for(let q=0;q<16;q++){const r=mk(q*7+3);ell(136+r()*88,191+(r()*60+now*(9+r()*10))%60,1.3,1.3,'#fff')}rr(178,189,4,64,0,'#8a5236');
+  // 스탠드 불빛
+  const l=ctx.createRadialGradient(322,236,4,322,236,120);l.addColorStop(0,'rgba(255,240,180,.75)');l.addColorStop(1,'rgba(255,240,180,0)');ctx.fillStyle=l;ctx.fillRect(190,110,190,250);
+  rr(320,240,4,90,2,'#7a4a32');ctx.beginPath();ctx.moveTo(306,212);ctx.lineTo(338,212);ctx.lineTo(348,242);ctx.lineTo(296,242);ctx.closePath();ctx.fillStyle='#fff0c0';ctx.fill();
+  rr(18,206,58,44,3,'#7a4a32');rr(22,210,50,36,2,'#fbe9cf');ell(47,226,9,9,'#f2a33a');
+  // 장판과 러그
+  const e=ctx.createLinearGradient(0,318,0,VH);e.addColorStop(0,'#dca25f');e.addColorStop(1,'#a8693a');ctx.fillStyle=e;ctx.fillRect(-20,318,W+40,VH);rr(-20,314,W+40,6,0,'#fbe3bf');
+  ell(180,452,196,98,'#c8553f');ell(180,452,180,87,'#e27a58');ell(180,452,166,78,'#d9664a');
+}
+function table(){
+  for(const x of [92,268])rr(x-6,440,12,52,4,'#7b4526',2);
+  ell(180,424,132,64,'#8a4f2b',0,2.4);ell(180,414,132,64,'#c98548',0,2.4);ell(180,413,120,56,'#d99a5c');
+  ell(180,404,60,25,'#fffaf0',0,2);ell(180,404,46,18,'#efe2cd');
+  for(const [x,y,a] of [[150,400,.5],[205,409,-.4],[172,413,.1]]){ctx.save();ctx.translate(x,y);ctx.rotate(a);line(INK,7.5,-10,0,10,0);line('#fff6e2',4.5,-10,0,10,0);for(const q of [-1,1]){ell(q*11,-2.4,3,3,'#fff6e2',0,1.2);ell(q*11,2.4,3,3,'#fff6e2',0,1.2)}ctx.restore()}
+  radish(146,447,1);cola(214,440,1);
+}
+function radish(x,y,s){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ell(0,0,17,8,'#fff',0,1.6);for(const [a,b] of [[-7,-3],[2,-5],[8,-2],[-2,0]])rr(a-4,b-4,8,7,1.5,'#f4fbf0',1);ctx.restore()}
+function cola(x,y,s){ctx.save();ctx.translate(x,y);ctx.scale(s,s);line('#e2453c',3,2,-20,6,-33);ctx.beginPath();ctx.moveTo(-9,-20);ctx.lineTo(9,-20);ctx.lineTo(7,6);ctx.lineTo(-7,6);ctx.closePath();ctx.fillStyle='#fff';ctx.fill();edge(1.6);rr(-7.6,-14,15.2,17,1,'#5a2a1c');ctx.restore()}
+function wing(x,y,s){ctx.save();ctx.translate(x,y);ctx.scale(s,s);line(INK,15,-10,3,0,-7,11,3);line('#d9822b',11.5,-10,3,0,-7,11,3);line('#f2ab54',3,-8,0,0,-9);ctx.restore()}
+function cheese(x,y,s){for(const [a,b] of [[-8,3],[8,3],[0,-7]])ell(x+a*s,y+b*s,8.5*s,8.5*s,'#ffc93c',0,1.6)}
+const ITEM=[radish,wing,cola,cheese];
+// 닭다리: 살이 -32~14, 뼈가 40까지. cut: 이 왼쪽은 입안이라 안 보인다
+function drum(q,cut,bite){
+  ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.a);ctx.scale(1.12,1.12);
+  if(cut!=null){ctx.beginPath();ctx.rect(cut/1.12,-60,140,120);ctx.clip()}
+  line(INK,12,8,0,38,0);for(const y of [-4.5,4.5])ell(41,y,6.6,6.6,INK);line('#fff6e2',8,8,0,38,0);for(const y of [-4.5,4.5])ell(41,y,4.6,4.6,'#fff6e2');
+  ctx.beginPath();ctx.moveTo(18,-5);ctx.bezierCurveTo(6,-10,2,-22,-14,-21);ctx.bezierCurveTo(-38,-19,-38,19,-14,21);ctx.bezierCurveTo(2,22,6,10,18,5);ctx.closePath();
+  const g=ctx.createLinearGradient(0,-21,0,21);g.addColorStop(0,'#f3a044');g.addColorStop(.6,'#d9762a');g.addColorStop(1,'#a84f1c');ctx.fillStyle=g;ctx.fill();edge(2.4);
+  for(const [x,y,a] of [[-20,-9,4],[-7,-12,3],[-11,4,3.5],[2,-3,2.6],[-24,5,2.6]])ell(x,y,a,a*.7,'rgba(255,214,140,.75)',.4);
+  if(bite){ctx.beginPath();ctx.moveTo(-40,-26);ctx.lineTo(-14,-24);ctx.quadraticCurveTo(-6,-15,-13,-9);ctx.quadraticCurveTo(-4,-2,-12,5);ctx.quadraticCurveTo(-5,13,-15,24);ctx.lineTo(-40,26);ctx.closePath();ctx.save();ctx.clip();ctx.beginPath();ctx.ellipse(-15,0,13,17,0,0,7);ctx.fillStyle='#ffe9c4';ctx.fill();edge(2);ctx.restore()}
+  ctx.restore()}
+const REST=[[122,436],[160,344],[200,344],[238,436]],SHO=[[100,412],[161,314],[199,314],[260,412]];
+const isIn=i=>i<2?1:-1; // 상 안쪽 방향
+function arm(i,x,y){const [a,b]=SHO[i],mx=(a+x)/2,my=(b+y)/2+Math.max(0,26-Math.hypot(x-a,y-b)*.16);
+  for(const [c,w] of [[INK,18],[COL[i][0],14]]){ctx.beginPath();ctx.moveTo(a,b);ctx.quadraticCurveTo(mx,my,x,y);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap='round';ctx.stroke()}
+  const an=Math.atan2(y-my,x-mx);ell(x-Math.cos(an)*5,y-Math.sin(an)*5,5,9,COL[i][1],an,1.6);ell(x+Math.cos(an)*3,y+Math.sin(an)*3,8.5,8.5,SKIN,0,2)}
+function body(i,bob){const [x,y0]=HEAD[i],y=y0+bob*.4;
+  if(i===0||i===3)ell(x,y0+118,46,13,COL[i][1],0,2);
+  ctx.beginPath();ctx.moveTo(x-22,y+30);ctx.bezierCurveTo(x-42,y+40,x-42,y+78,x-37,y0+114);ctx.lineTo(x+37,y0+114);ctx.bezierCurveTo(x+42,y+78,x+42,y+40,x+22,y+30);ctx.closePath();ctx.fillStyle=COL[i][0];ctx.fill();edge(2.4);
+  for(const [a,b] of [[-27,56],[27,56],[-29,94],[29,94],[0,100],[-14,42],[14,42]])ell(x+a,y+b,2.6,2.6,COL[i][1]);
+  const tx=x-(i===1?9:i===2?-9:0);rr(tx-29,y+46,58,34,8,'#fffdf6',2.4);txt(NM[i],tx,y+64,F(900,25),COL[i][0])}
+// o: {look:[x,y], open:0~1, mood, chew}
+function head(i,bob,o,now){const [x,y0]=HEAD[i],h=HAIR[i];ctx.save();ctx.translate(x,y0+bob);ctx.rotate(o.tilt||0);
+  if(i===2)for(const q of [-1,1]){ell(q*41,6+Math.sin(now*9)*1.5,9,20,h,q*-.35,2.2);ell(q*35,-12,5,5,'#ff5a5a',0,1.4)}
+  ell(0,-4,37,36,h,0,2.4);for(const q of [-1,1])ell(q*34,4,6,7,SKIN,0,2);
+  ell(0,3,33,31,SKIN,0,2.2);
+  // 앞머리
+  ctx.beginPath();if(i===1){ctx.moveTo(-34,0);ctx.bezierCurveTo(-36,-44,36,-44,34,0);ctx.quadraticCurveTo(28,-12,20,-12);for(let q=16;q>=-24;q-=8)ctx.lineTo(q,(q/8&1)?-10:-15);ctx.quadraticCurveTo(-28,-12,-34,0)}
+  else if(i===2){ctx.moveTo(-34,-1);ctx.bezierCurveTo(-36,-44,36,-44,34,-1);ctx.quadraticCurveTo(22,-20,0,-27);ctx.quadraticCurveTo(-22,-20,-34,-1)}
+  else {ctx.moveTo(-34,-1);ctx.bezierCurveTo(-36,-44,36,-44,34,-1);ctx.quadraticCurveTo(30,-18,12,-20);ctx.quadraticCurveTo(-14,-15,-24,-23);ctx.quadraticCurveTo(-31,-14,-34,-1)}
+  ctx.closePath();ctx.fillStyle=h;ctx.fill();
+  if(i===3){ctx.beginPath();ctx.moveTo(-20,-30);ctx.lineTo(-22,-46);ctx.lineTo(-10,-39);ctx.lineTo(0,-51);ctx.lineTo(10,-39);ctx.lineTo(22,-46);ctx.lineTo(20,-30);ctx.quadraticCurveTo(0,-38,-20,-30);ctx.closePath();ctx.fillStyle='#ffd21f';ctx.fill();edge(2);ell(0,-43,3,3,'#e2453c')}
+  if(i===0){line(h,5,-4,-38,-9,-47);line(h,5,4,-38,8,-46)}
+  // 눈
+  const ey=-3-o.open*5,m=o.mood,lx=clamp((o.look[0]-x)/26,-3.4,3.4),ly=clamp((o.look[1]-y0)/34,-2.4,2.8);
+  for(const q of [-1,1]){const ex=q*13;
+    if(m==='joy')line(INK,2.8,ex-5,ey+2,ex,ey-4,ex+5,ey+2);
+    else if(m==='grab')line(INK,2.8,ex+q*5,ey-5,ex-q*4,ey,ex+q*5,ey+4);
+    else if(m==='daze'){ell(ex,ey,7.4,7.4,'#fff',0,1.8);ctx.beginPath();for(let k=0;k<22;k++){const a=k*.55+now*9*q,r=k*.27;ctx.lineTo(ex+Math.cos(a)*r,ey+Math.sin(a)*r)}ctx.strokeStyle=INK;ctx.lineWidth=1.5;ctx.stroke()}
+    else {const big=m==='shock'?8.2:6.6;ell(ex,ey,big,big+.6,'#fff',0,i?1.8:0);ell(ex+(m==='shock'?0:lx),ey+(m==='shock'?0:ly),m==='shock'?2:3.7,m==='shock'?2:4,INK);
+      if(m==='sad')line(INK,2.6,ex+q*6,ey-8,ex-q*5,ey-12);if(m==='eat')line(INK,2.6,ex-5,ey-11,ex,ey-14,ex+5,ey-11)}
+    if(i===0){ctx.beginPath();ctx.arc(ex,ey,10.5,0,7);ctx.strokeStyle='#20314f';ctx.lineWidth=2.4;ctx.stroke()}}
+  if(i===0)line('#20314f',2.4,-3,ey,3,ey);
+  for(const q of [-1,1]){const p=o.chew?6+Math.sin(now*15)*1.6:0;ell(q*(22+p*.7),13,p?12+p*.3:5,p?11:3.4,p?SKIN:'#ffab9c',0,p?1.8:0);if(p)ell(q*(25+p*.7),13,5,3.4,'#ffab9c')}
+  // 입
+  const mx=isIn(i)*4,my=15;
+  if(o.chew)line(INK,2.6,mx-6,my+2,mx-2,my+4+Math.sin(now*15)*1.5,mx+2,my+2,mx+6,my+4);
+  else if(m==='daze')line(INK,2.6,mx-8,my+2,mx-4,my-1,mx,my+2,mx+4,my-1,mx+8,my+2);
+  else if(m==='shock')ell(mx,my+3,7,10,'#8e2b2b',0,2);
+  else if(m==='sad')line(INK,2.6,mx-7,my+5,mx,my,mx+7,my+5);
+  else if(m==='grab')ell(mx,my+1,7,5.5,'#8e2b2b',0,2);
+  else {const r=4+o.open*14;ell(mx,my,r,r*(.7+.4*o.open),'#8e2b2b',0,2.2);if(r>9){ell(mx,my+r*.5,r*.6,r*.36,'#ff8a8a');rr(mx-r*.55,my-r*(.7+.4*o.open)+1.5,r*1.1,4,1.5,'#fff')}
+    if(m==='want')ell(mx+7,my+7+Math.sin(now*4+i)*1.6,2.2,3.6,'#9fdcff')}
+  ctx.restore()}
+// fin: 문 뒤 지난 시간(-1이면 아직)
+function draw(G,fin,t){
+  const done=fin>=0,now=done?G.end+Math.max(0,fin-.4):t,q=pose(G),lose=ease(clamp((fin-1.35)/.35,0,1));
+  ctx.setTransform(S,0,0,S,0,0);const jolt=done&&fin<.25?(1-fin/.25)*Math.sin(fin*95)*4:0,z=1+.035*(G.own<0?0:G.p);
+  ctx.translate(180,400+jolt);ctx.scale(z,z);ctx.translate(-180,-400);
+  room(t);
+  if(done){const a=.5*clamp(fin/.2,0,1);const [hx,hy]=HEAD[G.win];ctx.save();ctx.translate(hx,hy);ctx.rotate(t*.35);for(let k=0;k<12;k++){ctx.rotate(Math.PI/6);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-22,-260);ctx.lineTo(22,-260);ctx.closePath();ctx.fillStyle=`rgba(255,232,140,${a*.5})`;ctx.fill()}ctx.restore()}
+  // 문 뒤에는 닭다리를 입에서 조금 뺀다
+  let cut=null;if(G.own>=0&&G.t-G.ct>=CARRY){const m=mouth(G.own),pull=done?ease(clamp((fin-.45)/.3,0,1))*36:0;q.x+=DIR[G.own][0]*pull;q.y+=DIR[G.own][1]*pull;cut=pull?null:-Math.hypot(q.x-m[0],q.y-m[1])-2}
+  const gp=grip(q);
+  const st=[0,1,2,3].map(i=>{const u=G.t-G.reach[i],own=G.own===i,dz=G.t-G.daze[i]<DAZE,out=!own&&(!G.done[i]||u<REACH+BACKT)&&u>=0;
+    let mood='want',open=0,bob=Math.sin(now*6+i*1.7)*1.6,tilt=Math.sin(now*4+i*2)*.03,k=0,tx=gp;
+    if(own){mood='eat';open=ease(G.p);tilt+=isIn(i)*.1*G.p;k=1}
+    else if(out){k=G.done[i]?1-ease(clamp((u-REACH)/BACKT,0,1)):ease(clamp(u/REACH,0,1));tx=G.done[i]?G.hx[i]:gp;const s=(i-1.5)*5;tx=[tx[0]+s,tx[1]+Math.abs(s)];mood='grab';tilt+=isIn(i)*.12*k}
+    if(dz){mood='daze';tilt+=Math.sin(now*14)*.09}
+    if(done){if(i===G.win){mood='joy';open=fin<.45?1:0;if(fin>.45)bob-=Math.abs(Math.sin((fin-.45)*7))*6}else{mood=fin<1.35?'shock':'sad';if(fin<.4)tilt=0}}
+    let hx=mix(REST[i][0],tx[0],k),hy=mix(REST[i][1]+Math.sin(now*7+i)*1.5,tx[1],k);
+    if(done&&i!==G.win&&fin>.4){const w=ease(clamp((fin-.4)/.3,0,1));hx=mix(hx,REST[i][0],w);hy=mix(hy,REST[i][1]-lose*22,w)}
+    return {i,mood,open,bob,tilt,hx,hy,own,dz}});
+  const who=s=>{body(s.i,s.bob);head(s.i,s.bob,{look:[q.x,q.y],open:s.open,mood:s.mood,tilt:s.tilt,chew:done&&s.i===G.win&&fin>.45},now)};
+  who(st[1]);who(st[2]);table();who(st[0]);who(st[3]);
+  if(G.own<0)drum(q);
+  for(const s of st)if(!s.own){arm(s.i,s.hx,s.hy);if(done&&lose>0){ctx.globalAlpha=lose;ITEM[s.i](s.hx,s.hy-14,1.25);ctx.globalAlpha=1}}
+  if(G.own>=0){drum(q,cut,done&&fin>.45);arm(G.own,gp[0],gp[1])}
+  // 뺏긴 순간 번쩍
+  const lt=G.t-G.ct;if(G.own>=0&&!done&&lt<.25&&G.from!==PLATE){const [x,y]=grip(G.from),k=lt/.25;for(let a=0;a<8;a++){const c=Math.cos(a*.785+.3),s=Math.sin(a*.785+.3);line(`rgba(255,240,150,${1-k})`,4,x+c*(12+k*16),y+s*(12+k*16),x+c*(20+k*26),y+s*(20+k*26))}}
+  for(const s of st){const [x,y]=HEAD[s.i];if(s.dz&&!done)for(let a=0;a<3;a++){const c=now*7+a*2.1;txt('★',x+Math.cos(c)*26,y-46+Math.sin(c)*6,F(900,14),'#ffe14a',3)}}
+  if(!done&&G.own%3>0&&G.p>.55&&G.t-G.ct>=CARRY){const [x,y]=HEAD[G.own];txt('아~',x-isIn(G.own)*20,y-52,F(900,18+G.p*8),'#fff',5)}
+  if(done){const [x,y]=HEAD[G.win],k=clamp(fin/.12,0,1);if(fin<1.3)txt('앙!',x+isIn(G.win)*(G.win%3?-4:108),y+(G.win%3?-62:102),F(900,46*(1.5-.5*k)),'#ffe14a',9);
+    for(let p=0;p<40;p++){const r=mk(p*13+1),u=(fin-.4)*(.6+r()*.5)-r()*.4;if(u<0||u>2.4)continue;ctx.save();ctx.translate(x+(r()-.5)*190,y-90+u*90);ctx.rotate(now*4+p);rr(-3.5,-2.5,7,5,1,['#ffd21f','#fff',COL[G.win][0],'#ff7a59'][p%4]);ctx.restore()}}
+}
+
+/* ---------- 릴스: 시드를 1부터 돌려 조건에 맞는 첫 판 ---------- */
+if(REEL){
+  const HOLDT=3.7,LEAD=.3;let G,T,sd=0; // 뺏기기 0.3초 전부터 보여 준다
+  for(;;){if(++sd>20000)throw new Error('조건에 맞는 판 없음');G=newGame(sd);while(G.win<0)step(G);
+    const near=G.ev.filter(e=>e.type==='steal'&&e.p>=.8);
+    // 첫 장면: 먹기 직전 + 나머지 셋이 모두 손을 뻗는 중. 누가 이기는지는 보지 않는다
+    const f=near.find(n=>[0,1,2,3].every(j=>j===n.v||G.ev.some(e=>e.type==='reach'&&e.i===j&&n.t-LEAD>=e.t&&n.t-LEAD-e.t<REACH+.08)));if(!f)continue;
+    T=f.t-LEAD;const s=G.ev.filter(e=>e.type==='steal'&&e.t>T);
+    if(G.end-T>=13&&G.end-T<=16&&s.length>=5&&new Set([f.v,...s.map(e=>e.i)]).size===4&&near.filter(e=>e.t>f.t).length>=2)break}
+  const st=G.ev.filter(e=>e.type==='steal'&&e.t>T);
+  window.DUR=G.end-T+HOLDT;window.EVENTS=[...G.ev,{type:'item',t:G.end+1.5}].map(e=>({...e,t:+(e.t-T).toFixed(3)}));window.PICK={seed:sd,win:NM[G.win],steals:st.length,near:st.filter(e=>e.p>=.8).length};
+  let P=newGame(sd);window.frame=t=>{const u=t+T;if(P.t>u+DT)P=newGame(sd);while(P.win<0&&P.t<u)step(P);draw(P,P.win>=0?Math.max(0,u-P.end):-1,u)};
+  console.assert(selfTest(1000)==='ok','자체 검사 실패');
+  document.fonts.load('900 20px P').then(()=>document.fonts.ready).then(()=>{document.title='ready'});
+}
+
+/* ---------- 웹 ---------- */
+if(!REEL){
+  const $=id=>document.getElementById(id);
+  let G=newGame(3),me=0,mode='idle',ready=0,acc=0,fin=-1,taps=[],last=performance.now(),ac=null,soundOn=true,seen=0; // mode: idle · ready · play · over
+  function snd(f,f2,len,v=.09,type='triangle'){if(!soundOn)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f2,t+len);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start();o.stop(t+len)}catch(e){}}
+  // 공유 링크 ?o=내 자리 1~4&w=먹은 자리 1~4
+  const q=new URLSearchParams(location.search),o0=q.get('o'),w0=q.get('w');
+  if(/^[1-4]$/.test(o0)&&/^[1-4]$/.test(w0)){$('banner').textContent=o0===w0?`친구는 ${NM[o0-1]}인데 닭다리를 지켰대요! 넌 몇째?`:`친구네는 ${GA[w0-1]} 먹었대요! 넌 몇째?`;$('banner').hidden=false}
+  NM.forEach((n,i)=>{const b=document.createElement('button');b.textContent=i===1?'둘째·가운데':n;b.style.background=COL[i][0];b.onclick=()=>{me=i;start()};$('seats').append(b)});
+  function start(){G=newGame((Math.random()*2**31)|0,me);mode='ready';ready=1;acc=0;fin=-1;taps=[];seen=0;$('form').hidden=$('result').hidden=true;$('grab').hidden=false;$('grab').style.background=COL[me][0];$('share').textContent='형제·친구한테 보내기';cv.focus({preventScroll:true})}
+  function tap(){if(mode!=='play')return;if(G.own!==me){go(G,me);return}
+    const n=performance.now();taps=taps.filter(t=>n-t<1000);if(taps.length>=MAXTAP)return;taps.push(n);snd(300+taps.length*25,220,.05,.06)}
+  function result(){mode='idle';const w=G.win===me;$('rTop').textContent=`${G.end.toFixed(1)}초 동안 ${G.got[me]}번 뺏었어요`;
+    $('rName').textContent=`닭다리는 ${NM[G.win]} 차지!`;$('rText').textContent=w?'역시 먹는 사람이 임자 😋':`${NM[me]}: "${CONSOLE[me]}"`;
+    $('result').hidden=false;$('share').disabled=$('retry').disabled=true;setTimeout(()=>$('share').disabled=$('retry').disabled=false,900)} // 연타하던 손가락이 버튼을 누르지 않게
+  async function share(){const w=G.win===me,url=location.href.split(/[?#]/)[0]+`?o=${me+1}&w=${G.win+1}`,text=`🍗 마지막 닭다리 뺏기\n나는 ${NM[me]}, ${w?'닭다리 지켰다! 😋':`닭다리는 ${GA[G.win]} 먹었어… "${CONSOLE[me]}"`}\n너는 몇째야?`;
+    try{if(navigator.share)await navigator.share({text,url});else{await navigator.clipboard.writeText(text+'\n'+url);$('share').textContent='복사했어요!'}}catch(e){if(e.name!=='AbortError')$('share').textContent='복사가 안 됐어요'}}
+  cv.addEventListener('pointerdown',tap);$('grab').addEventListener('pointerdown',tap);
+  addEventListener('keydown',e=>{if(e.code!=='Space'||(mode!=='play'&&mode!=='ready'))return;e.preventDefault();if(!e.repeat)tap()});
+  $('again').onclick=()=>{$('result').hidden=true;$('grab').hidden=true;$('form').hidden=false;mode='idle';fin=-1;G=newGame(3)};$('retry').onclick=start;$('share').onclick=share;
+  $('snd').onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?'소리 켜짐':'소리 꺼짐'};
+  const loop=ts=>{const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts;
+    if(mode==='ready'&&(ready-=dt)<=0){mode='play';snd(900,1300,.25)}
+    if(mode==='play'){if(G.own!==me)taps=[];else taps=taps.filter(t=>performance.now()-t<1000);for(acc+=dt;acc>=DT&&G.win<0;acc-=DT)step(G,taps.length);
+      for(;seen<G.ev.length;seen++){const e=G.ev[seen];if(e.type==='steal')snd(e.i===me?500:360,e.i===me?1000:180,.16,.12);else if(e.type==='reach'&&e.i===me)snd(260,420,.08,.05)}
+      $('grab').textContent=G.own===me?'연타로 냠냠!':'뺏기!';$('grab').style.opacity=G.own!==me&&G.t<G.next[me]?.5:1;
+      if(G.win>=0){mode='over';fin=0;$('grab').hidden=true;(G.win===me?[523,659,784,1047]:[392,330,262]).forEach((f,i)=>setTimeout(()=>snd(f,f,.25),i*110))}}
+    else if(fin>=0){fin+=dt;if(mode==='over'&&fin>2.9)result()}
+    draw(G,fin,mode==='play'||mode==='over'?G.t+Math.max(0,fin):ts/1000);
+    if(mode!=='idle'){const [x,y]=HEAD[me];if(mode!=='over'&&G.own!==me)txt('▼ 나',x,y-66+Math.sin(ts/130)*3,F(900,17),'#ffe14a',5);
+      txt(`나는 ${NM[me]}`,W/2,64,F(900,28),'#ffd84a',6);txt(mode==='ready'?'준비…':mode==='over'?(G.win===me?'내가 먹었다!':'으악, 뺏겼다!'):G.own===me?'빨리 먹어! 연타!':'입에 가까울 때 뺏어!',W/2,104,F(900,20),'#fff',5)}
+    requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+}
+</script>
