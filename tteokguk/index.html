@@ -221,7 +221,7 @@ function seat(G,i){const t=G.t,x=CX(i),y=CY(i),by=y+53,done=G.at[i]>=0,dr=G.dr[i
 }
 function plate(G,i,me){const x=CX(i),y=CY(i)+77,w=NM[i].length>3?74:58,lead=!G.ord.length&&i===G.lead;
   rr(x-w/2,y-9.5,w,18.5,7,me===0?'#ffd84a':lead?'#e33b2a':'#fffaf0',1.6);txt(NM[i],x,y+.6,F(900,16.5),lead&&me!==0?'#fff':INK)
-  if(lead)txt('선두',x+33,CY(i)+13,F(900,14),'#e33b2a',4,'#fff');
+  if(lead&&!busy(G,i))txt('선두',x+33,CY(i)+13,F(900,14),'#e33b2a',4,'#fff');
   if(me>=0)txt(me?'가족':'나',x-35,CY(i)+13,F(900,15),me?'#fff':'#ffd84a',4.5)}
 function draw(G,mine=[]){const t=G.t;ctx.setTransform(S,0,0,S,0,0);room(t);
   for(let i=0;i<N;i++)if(i===mine[0]){ctx.globalAlpha=.55;rr(CX(i)-49,CY(i)+1,98,RH-4,10,'#ffe88a');ctx.globalAlpha=1}
